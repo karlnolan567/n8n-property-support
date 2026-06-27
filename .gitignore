@@ -1,0 +1,4 @@
+.env
+scripts/credentials.json
+local-files/*
+!local-files/.gitkeep

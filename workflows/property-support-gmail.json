@@ -1,0 +1,362 @@
+{
+  "id": "d6e15098-6777-49ef-8668-6a497b04bb7c",
+  "name": "property-support-gmail",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "q": "to:karlnolancompany@gmail.com"
+        }
+      },
+      "id": "50d673e9-df16-42fd-bc5a-f1238834e6a5",
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -800,
+        300
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "emRLoLSv4Dfeqn4J",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ebc849b3-334d-4bbe-a0ea-9d06ad7a7850",
+              "name": "channel",
+              "value": "email",
+              "type": "string"
+            },
+            {
+              "id": "e005d72f-ca4e-47ae-a5e0-e28783f65587",
+              "name": "sender_id",
+              "value": "={{ $json.from.value[0].address }}",
+              "type": "string"
+            },
+            {
+              "id": "f126ad85-9070-4fb8-91bb-ed089f80cc5a",
+              "name": "sender_label",
+              "value": "={{ $json.from.value[0].name || $json.from.value[0].address }}",
+              "type": "string"
+            },
+            {
+              "id": "e3f95bb7-9400-40f8-9362-1449b6a5d5ea",
+              "name": "message_body",
+              "value": "={{ $json.snippet || $json.text || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "2d48f1ce-cd47-4c81-905a-3f8a41e29a22",
+              "name": "thread_id",
+              "value": "={{ $json.threadId }}",
+              "type": "string"
+            },
+            {
+              "id": "9dfe3a44-64d3-42f7-909f-2189960db2ee",
+              "name": "message_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b26476d4-e1f5-45ea-b6cb-f1cd7c260dff",
+      "name": "Map Email Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -560,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "c22d57b4-ad44-4e56-af0f-c644e2860a28",
+          "cachedResultName": "property-support-core"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "channel": "={{ $json.channel }}",
+            "sender_id": "={{ $json.sender_id }}",
+            "sender_label": "={{ $json.sender_label }}",
+            "message_body": "={{ $json.message_body }}",
+            "thread_id": "={{ $json.thread_id || '' }}",
+            "message_id": "={{ $json.message_id || '' }}",
+            "chat_id": "={{ $json.chat_id || '' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "sender_id",
+              "displayName": "sender_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "sender_label",
+              "displayName": "sender_label",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "message_body",
+              "displayName": "message_body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "thread_id",
+              "displayName": "thread_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "1a28cce5-0da7-4252-ab0d-e5fded2dc999",
+      "name": "Run Core",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        -320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ 'Re: ' + ($('Gmail Trigger').item.json.subject || 'Your enquiry') }}",
+        "message": "={{ $json.reply_body }}",
+        "options": {
+          "threadId": "={{ $('Gmail Trigger').item.json.threadId }}"
+        }
+      },
+      "id": "f626376d-b9ed-43e4-84c7-96b99c758725",
+      "name": "Create Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -80,
+        300
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "emRLoLSv4Dfeqn4J",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Run Core').item.json.sentiment }}",
+              "rightValue": "angry",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a6f051fb-2612-471c-a189-3b6a53712a1a",
+      "name": "Angry?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        160,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const core = $('Run Core').first().json;\nconst brief = core.manager_brief || {};\nconst solutions = (brief.suggested_solutions || []).map((s, i) => `${i + 1}. ${s}`).join('\\n');\nconst body = [\n  `From: ${core.sender_label}`,\n  `Channel: ${core.channel}`,\n  '',\n  'Original message:',\n  core.original_message,\n  '',\n  'Issue summary:',\n  brief.issue_summary || 'n/a',\n  '',\n  'Why flagged angry:',\n  brief.customer_sentiment_note || 'n/a',\n  '',\n  'Suggested solutions:',\n  solutions || 'n/a',\n  '',\n  'Note: Customer already received an automated reply. Please follow up personally.',\n].join('\\n');\nreturn [{\n  json: {\n    subject: `[ESCALATION] Angry customer \u2014 ${core.sender_label} via ${core.channel}`,\n    body,\n  },\n}];"
+      },
+      "id": "2841269a-0e17-4bcd-af6f-9220a5448519",
+      "name": "Format Escalation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "karlnolan@gmail.com",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "b893ef49-9cd3-4c86-b1bd-652c4ae0b36c",
+      "name": "Email Manager",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        640,
+        180
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "emRLoLSv4Dfeqn4J",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Map Email Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Email Input": {
+      "main": [
+        [
+          {
+            "node": "Run Core",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Core": {
+      "main": [
+        [
+          {
+            "node": "Angry?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Create Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Draft": {
+      "main": [
+        []
+      ]
+    },
+    "Angry?": {
+      "main": [
+        [
+          {
+            "node": "Format Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Escalation": {
+      "main": [
+        [
+          {
+            "node": "Email Manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "versionId": "b9c12a5f-067c-47e9-9cb7-79c99e2766b0",
+  "tags": [
+    {
+      "name": "property-support"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "trigger": {
+    "inputSource": "workflowInputs",
+    "workflowInputs": {
+      "values": [
+        { "name": "channel", "type": "string" },
+        { "name": "sender_id", "type": "string" },
+        { "name": "sender_label", "type": "string" },
+        { "name": "message_body", "type": "string" },
+        { "name": "thread_id", "type": "string" },
+        { "name": "message_id", "type": "string" },
+        { "name": "chat_id", "type": "string" }
+      ]
+    },
+    "returnOutput": "lastRunOnly"
+  },
+  "runCore": {
+    "source": "database",
+    "mode": "once",
+    "workflowInputs": {
+      "mappingMode": "defineBelow",
+      "value": {
+        "channel": "={{ $json.channel }}",
+        "sender_id": "={{ $json.sender_id }}",
+        "sender_label": "={{ $json.sender_label }}",
+        "message_body": "={{ $json.message_body }}",
+        "thread_id": "={{ $json.thread_id || '' }}",
+        "message_id": "={{ $json.message_id || '' }}",
+        "chat_id": "={{ $json.chat_id || '' }}"
+      },
+      "matchingColumns": [],
+      "schema": [
+        { "id": "channel", "displayName": "channel", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+        { "id": "sender_id", "displayName": "sender_id", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+        { "id": "sender_label", "displayName": "sender_label", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+        { "id": "message_body", "displayName": "message_body", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+        { "id": "thread_id", "displayName": "thread_id", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+        { "id": "message_id", "displayName": "message_id", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+        { "id": "chat_id", "displayName": "chat_id", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" }
+      ],
+      "attemptToConvertTypes": false,
+      "convertFieldsToString": false
+    },
+    "options": {}
+  }
+}

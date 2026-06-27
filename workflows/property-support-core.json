@@ -1,0 +1,795 @@
+{
+  "id": "c22d57b4-ad44-4e56-af0f-c644e2860a28",
+  "name": "property-support-core",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "channel",
+              "type": "string"
+            },
+            {
+              "name": "sender_id",
+              "type": "string"
+            },
+            {
+              "name": "sender_label",
+              "type": "string"
+            },
+            {
+              "name": "message_body",
+              "type": "string"
+            },
+            {
+              "name": "thread_id",
+              "type": "string"
+            },
+            {
+              "name": "message_id",
+              "type": "string"
+            },
+            {
+              "name": "chat_id",
+              "type": "string"
+            }
+          ]
+        },
+        "returnOutput": "lastRunOnly"
+      },
+      "id": "79a6f35f-c36e-4687-962e-54fb072c0fa4",
+      "name": "When Called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1200,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fail fast when sub-workflow is tested without a message (manual run with empty form).\nconst input = $input.first().json;\nconst body = (input.message_body ?? '').toString().trim();\nif (!body) {\n  throw new Error(\n    'message_body is empty. When testing property-support-core manually, fill in the When Called test inputs (or use the pinned demo data). In production, Gmail/Telegram workflows pass this automatically.'\n  );\n}\nreturn [{ json: input }];\n"
+      },
+      "id": "a1000002-0002-4000-8000-000000000002",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1080,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e0f3091b-02ef-4360-b7f6-93b9c3d80e00",
+              "name": "channel",
+              "value": "={{ $json.channel }}",
+              "type": "string"
+            },
+            {
+              "id": "9454a500-54f6-40d1-baa2-15223af2f21c",
+              "name": "sender_id",
+              "value": "={{ $json.sender_id }}",
+              "type": "string"
+            },
+            {
+              "id": "44f19c5c-82e5-4336-ab8c-278bf2c47195",
+              "name": "sender_label",
+              "value": "={{ $json.sender_label }}",
+              "type": "string"
+            },
+            {
+              "id": "9cfec36f-6482-40f1-982c-2a0e85aebb27",
+              "name": "message_body",
+              "value": "={{ $json.message_body }}",
+              "type": "string"
+            },
+            {
+              "id": "48538759-2fd6-4007-b637-03d1a3eeb996",
+              "name": "thread_id",
+              "value": "={{ $json.thread_id || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "9a77f3e3-2d86-49b7-927e-33ad858eb024",
+              "name": "message_id",
+              "value": "={{ $json.message_id || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "bd043853-3131-4567-908c-db241bebf190",
+              "name": "chat_id",
+              "value": "={{ $json.chat_id || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "ba9bcf42-588c-4efd-8694-929f687eaf0e",
+              "name": "original_message",
+              "value": "={{ $json.message_body }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "750479f9-20a6-427a-a0ff-9486f5bbf5f0",
+      "name": "Set Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -960,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "HTTP-Referer",
+              "value": "https://ai-development.ie"
+            },
+            {
+              "name": "X-Title",
+              "value": "Property Support Demo"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"model\": \"google/gemini-2.5-flash\", \"max_tokens\": 512, \"messages\": [{\"role\": \"system\", \"content\": \"You classify customer messages for Rathmines Property Partners, a fictional Irish estate agency demo. Return JSON only with keys: sentiment (angry|not_angry), query_type (listing_url|property_search|general), listing_url (string or null), search_query (string or null), confidence (0-1). Default sentiment to not_angry. Mark angry ONLY when the customer clearly expresses frustration, a service complaint, hostility, or repeated failed contact \u2014 NOT for straightforward property searches, location/price questions, /start, or neutral informational requests. Extract daft.ie listing URLs when present. For property_search, normalize location and criteria into search_query.\"}, {\"role\": \"user\", \"content\": $json.message_body}], \"response_format\": {\"type\": \"json_object\"} } }}",
+        "options": {}
+      },
+      "id": "cabd6521-cd3a-4098-9490-a92314472592",
+      "name": "Classify Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -720,
+        304
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "fpt8LqiTNPTBRE5o",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse OpenRouter classification response\nconst item = $input.first().json;\nconst content = item.choices?.[0]?.message?.content ?? item.message?.content ?? '{}';\nlet parsed;\ntry {\n  parsed = typeof content === 'string' ? JSON.parse(content) : content;\n} catch {\n  parsed = {\n    sentiment: 'not_angry',\n    query_type: 'general',\n    listing_url: null,\n    search_query: null,\n    confidence: 0.5,\n  };\n}\nconst input = $('Set Input').first().json;\nconst messageBody = (input.message_body ?? '').toString();\nconst queryType = parsed.query_type || 'general';\n\n// Escalation requires explicit complaint/hostility in the message text.\n// The LLM over-flags routine property searches as angry \u2014 do not trust its label alone.\nconst COMPLAINT_RE = /\\b(angry|annoyed|annoying|furious|frustrated|unacceptable|ridiculous|disgusted|outraged|terrible service|useless|unprofessional|complaint|complaining|disappointed|fed up|very upset|sick of|had enough|third time|3rd time|no one has|nobody has|still waiting|haven't heard|havent heard|no response|never replied|never responded|worst experience|incompetent|disgraceful)\\b/i;\n\nfunction detectSentiment(text, qType) {\n  const t = text.trim();\n  if (!t) return 'not_angry';\n\n  const hasComplaint = COMPLAINT_RE.test(t);\n  const isShouting = t.length > 20 && t === t.toUpperCase() && /[A-Z]{4,}/.test(t);\n\n  if (hasComplaint || isShouting) {\n    return 'angry';\n  }\n\n  // Routine property lookups are never angry without complaint language.\n  if (qType === 'property_search' || qType === 'listing_url') {\n    return 'not_angry';\n  }\n\n  return 'not_angry';\n}\n\nreturn [{\n  json: {\n    ...input,\n    sentiment: detectSentiment(messageBody, queryType),\n    query_type: queryType,\n    listing_url: parsed.listing_url || null,\n    search_query: parsed.search_query || null,\n    confidence: parsed.confidence ?? 0.5,\n  },\n}];\n"
+      },
+      "id": "651199ba-1a23-492d-947f-f0fd4e91d0ce",
+      "name": "Parse Classify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.query_type }}",
+                    "rightValue": "listing_url",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "listing_url"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.query_type }}",
+                    "rightValue": "property_search",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "property_search"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "4c04b602-f119-43f1-b8c7-696897d65671",
+      "name": "Route Query Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -240,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.listing_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "en-IE,en;q=0.9"
+            },
+            {
+              "name": "Referer",
+              "value": "https://www.daft.ie/"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "f80f75aa-cca1-48bc-9c9d-a0202f2f934b",
+      "name": "Fetch Listing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        128
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract property fields from Daft listing HTML (JSON-LD + meta fallbacks)\nconst raw = $input.first().json;\nconst html = typeof raw === 'string' ? raw : (raw.data || raw.body || '');\nconst input = $('Parse Classify').first().json;\nconst blocked = /service unavailable|access denied|cf-browser-verification|just a moment/i.test(html);\n\nfunction pick(re, label) {\n  const m = html.match(re);\n  return m ? m[1].trim() : null;\n}\n\nlet title = pick(/<meta[^>]+property=\"og:title\"[^>]+content=\"([^\"]+)\"/i, 'title');\nlet price = pick(/\"price\":\\s*\"([^\"]+)\"/i, 'price') || pick(/\"price\":\\s*(\\d+)/i, 'price');\nlet address = pick(/\"streetAddress\":\\s*\"([^\"]+)\"/i, 'address');\nlet beds = pick(/\"numberOfBedrooms\":\\s*(\\d+)/i, 'beds');\nlet baths = pick(/\"numberOfBathroomsTotal\":\\s*(\\d+)/i, 'baths');\nlet ber = pick(/BER[^>]*>([A-G]\\d?)/i, 'ber');\n\nconst ldMatches = html.match(/<script type=\"application\\/ld\\+json\">([\\s\\S]*?)<\\/script>/gi) || [];\nfor (const block of ldMatches) {\n  try {\n    const raw = block.replace(/<script[^>]*>/i, '').replace(/<\\/script>/i, '');\n    const data = JSON.parse(raw);\n    const nodes = Array.isArray(data) ? data : [data];\n    for (const node of nodes) {\n      if (node['@type'] === 'SingleFamilyResidence' || node['@type'] === 'Apartment' || node['@type'] === 'Product') {\n        title = title || node.name;\n        address = address || node.address?.streetAddress;\n      }\n      if (node.offers?.price) price = String(node.offers.price);\n    }\n  } catch {\n    // ignore malformed JSON-LD blocks\n  }\n}\n\nconst property_data = {\n  source: 'listing_url',\n  title: title || 'Unknown listing',\n  price: price || 'Price not listed',\n  address: address || 'Address not listed',\n  bedrooms: beds || 'n/a',\n  bathrooms: baths || 'n/a',\n  ber: ber || 'n/a',\n  listing_url: input.listing_url,\n  scrape_ok: !blocked && Boolean(title || price || address),\n  scrape_error: blocked ? 'Daft.ie blocked this request (common from VPS IPs)' : null,\n};\n\nreturn [{ json: { ...input, property_data } }];\n"
+      },
+      "id": "c756bd20-17e0-415e-ba05-06210c08ce0c",
+      "name": "Parse Listing HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = ($input.first().json.search_query || 'Dublin').trim();\nconst encoded = encodeURIComponent(q);\nconst url = `https://www.daft.ie/property-for-sale/ireland?ad_type=sale&source=page&query=${encoded}`;\nreturn [{ json: { ...$input.first().json, search_url: url } }];"
+      },
+      "id": "f072abb2-d850-4e8e-962b-b55814132c5d",
+      "name": "Build Search URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.search_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "en-IE,en;q=0.9"
+            },
+            {
+              "name": "Referer",
+              "value": "https://www.daft.ie/"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "699e4a57-3dd4-4f71-8352-fbb3bb793392",
+      "name": "Fetch Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        304
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Daft search results page \u2014 top 3 listings\nconst raw = $input.first().json;\nconst html = typeof raw === 'string' ? raw : (raw.data || raw.body || '');\nconst input = $('Parse Classify').first().json;\nconst blocked = /service unavailable|access denied|cf-browser-verification|just a moment/i.test(html);\n\nconst listings = [];\nconst cardRegex = /data-testid=\"search-result\"[\\s\\S]*?<\\/a>/gi;\nconst blocks = html.match(cardRegex) || html.match(/<a[^>]+href=\"(\\/for-sale\\/[^\"]+)\"[\\s\\S]{0,2000}?\u20ac[\\d,]+/gi) || [];\n\nfor (const block of blocks.slice(0, 3)) {\n  const url = (block.match(/href=\"(\\/[^\"]+)\"/) || [])[1];\n  const price = (block.match(/\u20ac([\\d,]+)/) || [])[1];\n  const title = (block.match(/title=\"([^\"]+)\"/) || block.match(/>([^<]{10,80})</) || [])[1];\n  if (url || title) {\n    listings.push({\n      title: (title || 'Listing').trim(),\n      price: price ? `\u20ac${price}` : 'Price on request',\n      url: url ? (url.startsWith('http') ? url : `https://www.daft.ie${url}`) : null,\n    });\n  }\n}\n\nconst property_data = {\n  source: 'property_search',\n  search_query: input.search_query,\n  listings,\n  scrape_ok: !blocked && listings.length > 0,\n  scrape_error: blocked ? 'Daft.ie blocked this request (common from VPS IPs)' : null,\n};\n\nreturn [{ json: { ...input, property_data } }];\n"
+      },
+      "id": "b2fd51fa-434a-4dff-9cd6-6e2597d34c2e",
+      "name": "Parse Search HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nreturn [{ json: { ...input, property_data: { source: 'general', scrape_ok: false } } }];"
+      },
+      "id": "fd5b2f34-3eb5-4862-917f-a601305bd1ab",
+      "name": "General Query",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "HTTP-Referer",
+              "value": "https://ai-development.ie"
+            },
+            {
+              "name": "X-Title",
+              "value": "Property Support Demo"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"model\": \"google/gemini-2.5-flash\", \"max_tokens\": 1500, \"messages\": [{\"role\": \"system\", \"content\": \"You are a helpful agent for Rathmines Property Partners (fictional Irish estate agency demo). Write a concise, polite customer reply. Use property_data when scrape_ok is true. If scrape failed, say you could not fetch live Daft.ie data and answer generally. Return JSON: { \\\"reply_body\\\": \\\"...\\\" }\"}, {\"role\": \"user\", \"content\": JSON.stringify({ message: $json.message_body, property_data: $json.property_data })}], \"response_format\": {\"type\": \"json_object\"} } }}",
+        "options": {}
+      },
+      "id": "acc93d35-d1e5-47a8-95ae-d7531b3584af",
+      "name": "Compose Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        304
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "fpt8LqiTNPTBRE5o",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Compose Reply LLM output and merge with the branch that ran.\nfunction nodeJson(name) {\n  try {\n    const n = $(name);\n    if (n?.first()) return n.first().json;\n  } catch {\n    // Node was not executed on this branch \u2014 expected for switch paths.\n  }\n  return null;\n}\n\nconst item = $input.first().json;\nconst content = item.choices?.[0]?.message?.content ?? '{}';\nlet reply_body = '';\ntry {\n  const parsed = typeof content === 'string' ? JSON.parse(content) : content;\n  reply_body = parsed.reply_body || (typeof content === 'string' ? content : JSON.stringify(content));\n} catch {\n  reply_body = typeof content === 'string' ? content : JSON.stringify(content);\n}\n\nconst base =\n  nodeJson('Parse Listing HTML') ||\n  nodeJson('Parse Search HTML') ||\n  nodeJson('General Query') ||\n  nodeJson('Parse Classify');\n\nreturn [{ json: { ...base, reply_body } }];\n"
+      },
+      "id": "e33abd6f-2450-4d6a-bd1f-910f56611ce2",
+      "name": "Parse Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.sentiment }}",
+              "rightValue": "angry",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "24f1bb0e-7c03-4d45-b86c-c9aa5358cab1",
+      "name": "Is Angry?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "HTTP-Referer",
+              "value": "https://ai-development.ie"
+            },
+            {
+              "name": "X-Title",
+              "value": "Property Support Demo"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"model\": \"google/gemini-2.5-flash\", \"max_tokens\": 800, \"messages\": [{\"role\": \"system\", \"content\": \"You brief a manager about an angry customer contact for Rathmines Property Partners. Return JSON: issue_summary (2-3 sentences), customer_sentiment_note, suggested_solutions (array of 3 strings), urgency (high|medium).\"}, {\"role\": \"user\", \"content\": JSON.stringify({ sender: $json.sender_label, channel: $json.channel, message: $json.original_message, reply_sent: $json.reply_body })}], \"response_format\": {\"type\": \"json_object\"} } }}",
+        "options": {}
+      },
+      "id": "28807740-6613-4705-b2e2-e1fa6a456f05",
+      "name": "Manager Brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        192
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "fpt8LqiTNPTBRE5o",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Manager Brief LLM output; tolerate common Gemini JSON malformations.\nfunction parseBriefContent(content) {\n  if (!content) return {};\n  let raw = typeof content === 'string' ? content.trim() : JSON.stringify(content);\n  raw = raw.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim();\n  // Gemini sometimes emits \"\"key\"\" and \"\"\"string\"\"\" \u2014 repair before parse.\n  raw = raw.replace(/\"\"+(\\w+)\"\"+/g, '\"$1\"');\n  raw = raw.replace(/\"\"\"(.*?)\"\"\"/gs, (_, text) => JSON.stringify(text));\n\n  try {\n    return JSON.parse(raw);\n  } catch {\n    const brief = {};\n    for (const field of ['issue_summary', 'customer_sentiment_note', 'urgency']) {\n      const match = raw.match(new RegExp(`\"${field}\"\\\\s*:\\\\s*\"((?:\\\\\\\\.|[^\"\\\\\\\\])*)\"`, 's'));\n      if (match) brief[field] = match[1].replace(/\\\\\"/g, '\"');\n    }\n    const solutionsMatch = raw.match(/\"suggested_solutions\"\\s*:\\s*\\[([\\s\\S]*?)\\]/);\n    if (solutionsMatch) {\n      brief.suggested_solutions = [...solutionsMatch[1].matchAll(/\"((?:\\\\.|[^\"\\\\])*)\"/g)].map((m) =>\n        m[1].replace(/\\\\\"/g, '\"'),\n      );\n    }\n    return brief;\n  }\n}\n\nconst item = $input.first().json;\nconst content = item.choices?.[0]?.message?.content ?? '{}';\nconst brief = parseBriefContent(content);\nconst base = $('Parse Reply').first().json;\nreturn [{ json: { ...base, manager_brief: brief } }];\n"
+      },
+      "id": "635f04e4-e855-4e88-9406-ec7b734b4b80",
+      "name": "Parse Manager Brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ...$input.first().json, manager_brief: null } }];"
+      },
+      "id": "27e59bed-ba5c-4c58-94c5-f623dbd87d9e",
+      "name": "No Escalation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        432
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1f48c7b1-4d6c-4fa9-af4a-09f185147d5b",
+      "name": "Final Output",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        2160,
+        304
+      ]
+    }
+  ],
+  "connections": {
+    "When Called": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Set Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Input": {
+      "main": [
+        [
+          {
+            "node": "Classify Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Message": {
+      "main": [
+        [
+          {
+            "node": "Parse Classify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Classify": {
+      "main": [
+        [
+          {
+            "node": "Route Query Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Query Type": {
+      "main": [
+        [
+          {
+            "node": "Fetch Listing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Search URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "General Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Listing": {
+      "main": [
+        [
+          {
+            "node": "Parse Listing HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Listing HTML": {
+      "main": [
+        [
+          {
+            "node": "Compose Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Search URL": {
+      "main": [
+        [
+          {
+            "node": "Fetch Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Search": {
+      "main": [
+        [
+          {
+            "node": "Parse Search HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Search HTML": {
+      "main": [
+        [
+          {
+            "node": "Compose Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "General Query": {
+      "main": [
+        [
+          {
+            "node": "Compose Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose Reply": {
+      "main": [
+        [
+          {
+            "node": "Parse Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Reply": {
+      "main": [
+        [
+          {
+            "node": "Is Angry?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Angry?": {
+      "main": [
+        [
+          {
+            "node": "Manager Brief",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manager Brief": {
+      "main": [
+        [
+          {
+            "node": "Parse Manager Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Manager Brief": {
+      "main": [
+        [
+          {
+            "node": "Final Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No Escalation": {
+      "main": [
+        [
+          {
+            "node": "Final Output",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "versionId": "12676267-1079-420e-add8-ca8fa6b1785c",
+  "tags": [
+    {
+      "name": "property-support"
+    }
+  ],
+  "pinData": {
+    "When Called": [
+      {
+        "json": {
+          "channel": "telegram",
+          "sender_id": "123456789",
+          "sender_label": "@demo_user",
+          "message_body": "This is 3rd time I have contacted you, and I am very annoyed. What 2 bedroom apartments are for sale in Dublin 6 under 500k?",
+          "thread_id": "",
+          "message_id": "",
+          "chat_id": "123456789"
+        }
+      }
+    ]
+  }
+}
