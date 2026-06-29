@@ -168,7 +168,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Parse OpenRouter classification response\nconst item = $input.first().json;\nconst content = item.choices?.[0]?.message?.content ?? item.message?.content ?? '{}';\nlet parsed;\ntry {\n  parsed = typeof content === 'string' ? JSON.parse(content) : content;\n} catch {\n  parsed = {\n    sentiment: 'not_angry',\n    query_type: 'general',\n    listing_url: null,\n    search_query: null,\n    confidence: 0.5,\n  };\n}\nconst input = $('Set Input').first().json;\nconst messageBody = (input.message_body ?? '').toString();\nconst queryType = parsed.query_type || 'general';\n\n// Escalation uses message text only \u2014 never trust the LLM sentiment label.\n// (Old code used label.includes('angry'), which falsely matched \"not_angry\".)\nconst COMPLAINT_RE = /\\b(angry|annoyed|annoying|furious|frustrated|unacceptable|ridiculous|disgusted|outraged|terrible service|useless|unprofessional|complaint|complaining|disappointed|fed up|very upset|sick of|had enough|third time|3rd time|no one has|nobody has|still waiting|haven't heard|havent heard|no response|never replied|never responded|worst experience|incompetent|disgraceful)\\b/i;\n\nfunction detectSentiment(text) {\n  const t = text.trim();\n  if (!t) return 'not_angry';\n\n  if (COMPLAINT_RE.test(t)) return 'angry';\n  if (t.length > 20 && t === t.toUpperCase() && /[A-Z]{4,}/.test(t)) return 'angry';\n\n  return 'not_angry';\n}\n\nreturn [{\n  json: {\n    ...input,\n    sentiment: detectSentiment(messageBody),\n    query_type: queryType,\n    listing_url: parsed.listing_url || null,\n    search_query: parsed.search_query || null,\n    confidence: parsed.confidence ?? 0.5,\n  },\n}];\n"
+        "jsCode": "// Parse OpenRouter classification response\nconst item = $input.first().json;\nconst content = item.choices?.[0]?.message?.content ?? item.message?.content ?? '{}';\nlet parsed;\ntry {\n  parsed = typeof content === 'string' ? JSON.parse(content) : content;\n} catch {\n  parsed = {\n    sentiment: 'not_angry',\n    query_type: 'general',\n    listing_url: null,\n    search_query: null,\n    confidence: 0.5,\n  };\n}\nconst input = $('Set Input').first().json;\nconst messageBody = (input.message_body ?? '').toString();\nconst queryType = parsed.query_type || 'general';\n\n// Escalation uses message text only \u2014 never trust the LLM sentiment label.\nconst COMPLAINT_RE = /\\b(angry|annoyed|annoying|furious|frustrated|unacceptable|ridiculous|disgusted|outraged|terrible service|useless|unprofessional|complaint|complaining|disappointed|fed up|very upset|sick of|had enough|not working|doesn't work|does not work|isn't working|is not working|(?:first|second|third|fourth|fifth|sixth|fouth|\\d+(?:st|nd|rd|th))\\s+time|no one has|nobody has|still waiting|haven't heard|havent heard|no response|never replied|never responded|worst experience|incompetent|disgraceful|sent this message|don'?t ignore|do not ignore|ignore this message|really need this|need this (?:query|question) answered|please answer|stop ignoring)\\b/i;\n\nfunction detectSentiment(text) {\n  const t = text.trim();\n  if (!t) return 'not_angry';\n\n  if (COMPLAINT_RE.test(t)) return 'angry';\n  if (t.length > 20 && t === t.toUpperCase() && /[A-Z]{4,}/.test(t)) return 'angry';\n\n  return 'not_angry';\n}\n\nreturn [{\n  json: {\n    ...input,\n    sentiment: detectSentiment(messageBody),\n    query_type: queryType,\n    listing_url: parsed.listing_url || null,\n    search_query: parsed.search_query || null,\n    confidence: parsed.confidence ?? 0.5,\n  },\n}];\n"
       },
       "id": "651199ba-1a23-492d-947f-f0fd4e91d0ce",
       "name": "Parse Classify",
@@ -177,209 +177,6 @@
       "position": [
         -480,
         304
-      ]
-    },
-    {
-      "parameters": {
-        "rules": {
-          "values": [
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": false,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 1
-                },
-                "conditions": [
-                  {
-                    "leftValue": "={{ $json.query_type }}",
-                    "rightValue": "listing_url",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renameOutput": true,
-              "outputKey": "listing_url"
-            },
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": false,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 1
-                },
-                "conditions": [
-                  {
-                    "leftValue": "={{ $json.query_type }}",
-                    "rightValue": "property_search",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renameOutput": true,
-              "outputKey": "property_search"
-            }
-          ]
-        },
-        "options": {
-          "fallbackOutput": "extra"
-        }
-      },
-      "id": "4c04b602-f119-43f1-b8c7-696897d65671",
-      "name": "Route Query Type",
-      "type": "n8n-nodes-base.switch",
-      "typeVersion": 3.2,
-      "position": [
-        -240,
-        304
-      ]
-    },
-    {
-      "parameters": {
-        "url": "={{ $json.listing_url }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "User-Agent",
-              "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
-            },
-            {
-              "name": "Accept",
-              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-            },
-            {
-              "name": "Accept-Language",
-              "value": "en-IE,en;q=0.9"
-            },
-            {
-              "name": "Referer",
-              "value": "https://www.daft.ie/"
-            }
-          ]
-        },
-        "options": {
-          "response": {
-            "response": {
-              "neverError": true
-            }
-          },
-          "timeout": 15000
-        }
-      },
-      "id": "f80f75aa-cca1-48bc-9c9d-a0202f2f934b",
-      "name": "Fetch Listing",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        0,
-        128
-      ],
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "jsCode": "// Extract property fields from Daft listing HTML (JSON-LD + meta fallbacks)\nconst raw = $input.first().json;\nconst html = typeof raw === 'string' ? raw : (raw.data || raw.body || '');\nconst input = $('Parse Classify').first().json;\nconst blocked = /service unavailable|access denied|cf-browser-verification|just a moment/i.test(html);\n\nfunction pick(re, label) {\n  const m = html.match(re);\n  return m ? m[1].trim() : null;\n}\n\nlet title = pick(/<meta[^>]+property=\"og:title\"[^>]+content=\"([^\"]+)\"/i, 'title');\nlet price = pick(/\"price\":\\s*\"([^\"]+)\"/i, 'price') || pick(/\"price\":\\s*(\\d+)/i, 'price');\nlet address = pick(/\"streetAddress\":\\s*\"([^\"]+)\"/i, 'address');\nlet beds = pick(/\"numberOfBedrooms\":\\s*(\\d+)/i, 'beds');\nlet baths = pick(/\"numberOfBathroomsTotal\":\\s*(\\d+)/i, 'baths');\nlet ber = pick(/BER[^>]*>([A-G]\\d?)/i, 'ber');\n\nconst ldMatches = html.match(/<script type=\"application\\/ld\\+json\">([\\s\\S]*?)<\\/script>/gi) || [];\nfor (const block of ldMatches) {\n  try {\n    const raw = block.replace(/<script[^>]*>/i, '').replace(/<\\/script>/i, '');\n    const data = JSON.parse(raw);\n    const nodes = Array.isArray(data) ? data : [data];\n    for (const node of nodes) {\n      if (node['@type'] === 'SingleFamilyResidence' || node['@type'] === 'Apartment' || node['@type'] === 'Product') {\n        title = title || node.name;\n        address = address || node.address?.streetAddress;\n      }\n      if (node.offers?.price) price = String(node.offers.price);\n    }\n  } catch {\n    // ignore malformed JSON-LD blocks\n  }\n}\n\nconst property_data = {\n  source: 'listing_url',\n  title: title || 'Unknown listing',\n  price: price || 'Price not listed',\n  address: address || 'Address not listed',\n  bedrooms: beds || 'n/a',\n  bathrooms: baths || 'n/a',\n  ber: ber || 'n/a',\n  listing_url: input.listing_url,\n  scrape_ok: !blocked && Boolean(title || price || address),\n  scrape_error: blocked ? 'Daft.ie blocked this request (common from VPS IPs)' : null,\n};\n\nreturn [{ json: { ...input, property_data } }];\n"
-      },
-      "id": "c756bd20-17e0-415e-ba05-06210c08ce0c",
-      "name": "Parse Listing HTML",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        240,
-        128
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "const q = ($input.first().json.search_query || 'Dublin').trim();\nconst encoded = encodeURIComponent(q);\nconst url = `https://www.daft.ie/property-for-sale/ireland?ad_type=sale&source=page&query=${encoded}`;\nreturn [{ json: { ...$input.first().json, search_url: url } }];"
-      },
-      "id": "f072abb2-d850-4e8e-962b-b55814132c5d",
-      "name": "Build Search URL",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        0,
-        304
-      ]
-    },
-    {
-      "parameters": {
-        "url": "={{ $json.search_url }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "User-Agent",
-              "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
-            },
-            {
-              "name": "Accept",
-              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-            },
-            {
-              "name": "Accept-Language",
-              "value": "en-IE,en;q=0.9"
-            },
-            {
-              "name": "Referer",
-              "value": "https://www.daft.ie/"
-            }
-          ]
-        },
-        "options": {
-          "response": {
-            "response": {
-              "neverError": true
-            }
-          },
-          "timeout": 15000
-        }
-      },
-      "id": "699e4a57-3dd4-4f71-8352-fbb3bb793392",
-      "name": "Fetch Search",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        240,
-        304
-      ],
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "jsCode": "// Parse Daft search results page \u2014 top 3 listings\nconst raw = $input.first().json;\nconst html = typeof raw === 'string' ? raw : (raw.data || raw.body || '');\nconst input = $('Parse Classify').first().json;\nconst blocked = /service unavailable|access denied|cf-browser-verification|just a moment/i.test(html);\n\nconst listings = [];\nconst cardRegex = /data-testid=\"search-result\"[\\s\\S]*?<\\/a>/gi;\nconst blocks = html.match(cardRegex) || html.match(/<a[^>]+href=\"(\\/for-sale\\/[^\"]+)\"[\\s\\S]{0,2000}?\u20ac[\\d,]+/gi) || [];\n\nfor (const block of blocks.slice(0, 3)) {\n  const url = (block.match(/href=\"(\\/[^\"]+)\"/) || [])[1];\n  const price = (block.match(/\u20ac([\\d,]+)/) || [])[1];\n  const title = (block.match(/title=\"([^\"]+)\"/) || block.match(/>([^<]{10,80})</) || [])[1];\n  if (url || title) {\n    listings.push({\n      title: (title || 'Listing').trim(),\n      price: price ? `\u20ac${price}` : 'Price on request',\n      url: url ? (url.startsWith('http') ? url : `https://www.daft.ie${url}`) : null,\n    });\n  }\n}\n\nconst property_data = {\n  source: 'property_search',\n  search_query: input.search_query,\n  listings,\n  scrape_ok: !blocked && listings.length > 0,\n  scrape_error: blocked ? 'Daft.ie blocked this request (common from VPS IPs)' : null,\n};\n\nreturn [{ json: { ...input, property_data } }];\n"
-      },
-      "id": "b2fd51fa-434a-4dff-9cd6-6e2597d34c2e",
-      "name": "Parse Search HTML",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        480,
-        304
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "const input = $input.first().json;\nreturn [{ json: { ...input, property_data: { source: 'general', scrape_ok: false } } }];"
-      },
-      "id": "fd5b2f34-3eb5-4862-917f-a601305bd1ab",
-      "name": "General Query",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        0,
-        480
       ]
     },
     {
@@ -403,7 +200,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ { \"model\": \"google/gemini-2.5-flash\", \"max_tokens\": 1500, \"messages\": [{\"role\": \"system\", \"content\": \"You are a helpful agent for Rathmines Property Partners (fictional Irish estate agency demo). Write a concise, polite customer reply. Use property_data when scrape_ok is true. If scrape failed, say you could not fetch live Daft.ie data and answer generally. Return JSON: { \\\"reply_body\\\": \\\"...\\\" }\"}, {\"role\": \"user\", \"content\": JSON.stringify({ message: $json.message_body, property_data: $json.property_data })}], \"response_format\": {\"type\": \"json_object\"} } }}",
+        "jsonBody": "={{ { \"model\": \"google/gemini-2.5-flash\", \"max_tokens\": 1500, \"messages\": [{\"role\": \"system\", \"content\": $json.compose_system}, {\"role\": \"user\", \"content\": $json.compose_user}], \"response_format\": {\"type\": \"json_object\"} } }}",
         "options": {}
       },
       "id": "acc93d35-d1e5-47a8-95ae-d7531b3584af",
@@ -411,7 +208,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        720,
+        0,
         304
       ],
       "credentials": {
@@ -423,14 +220,14 @@
     },
     {
       "parameters": {
-        "jsCode": "// Parse Compose Reply LLM output and merge with the branch that ran.\nfunction nodeJson(name) {\n  try {\n    const n = $(name);\n    if (n?.first()) return n.first().json;\n  } catch {\n    // Node was not executed on this branch \u2014 expected for switch paths.\n  }\n  return null;\n}\n\nconst item = $input.first().json;\nconst content = item.choices?.[0]?.message?.content ?? '{}';\nlet reply_body = '';\ntry {\n  const parsed = typeof content === 'string' ? JSON.parse(content) : content;\n  reply_body = parsed.reply_body || (typeof content === 'string' ? content : JSON.stringify(content));\n} catch {\n  reply_body = typeof content === 'string' ? content : JSON.stringify(content);\n}\n\nconst base =\n  nodeJson('Parse Listing HTML') ||\n  nodeJson('Parse Search HTML') ||\n  nodeJson('General Query') ||\n  nodeJson('Parse Classify');\n\nreturn [{ json: { ...base, reply_body } }];\n"
+        "jsCode": "// Parse Compose Reply LLM output and merge with classification context.\nconst item = $input.first().json;\nconst content = item.choices?.[0]?.message?.content ?? '{}';\nlet reply_body = '';\ntry {\n  const parsed = typeof content === 'string' ? JSON.parse(content) : content;\n  reply_body = parsed.reply_body || (typeof content === 'string' ? content : JSON.stringify(content));\n} catch {\n  reply_body = typeof content === 'string' ? content : JSON.stringify(content);\n}\n\nconst base = $('Prepare Compose').first().json;\n\nreturn [{ json: { ...base, reply_body } }];\n"
       },
       "id": "e33abd6f-2450-4d6a-bd1f-910f56611ce2",
       "name": "Parse Reply",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        960,
+        240,
         304
       ]
     },
@@ -462,7 +259,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1440,
+        480,
         304
       ]
     },
@@ -495,7 +292,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1440,
+        480,
         192
       ],
       "credentials": {
@@ -514,7 +311,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1920,
+        720,
         192
       ]
     },
@@ -527,7 +324,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1680,
+        720,
         432
       ]
     },
@@ -538,7 +335,20 @@
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
       "position": [
-        2160,
+        960,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build Compose Reply prompts from classification (no external property API).\nconst input = $input.first().json;\nconst qt = input.query_type || 'general';\n\nconst searchQuery = (input.search_query || input.message_body || '').trim();\nconst encoded = encodeURIComponent(searchQuery || 'Ireland property for sale');\nconst listingSearchUrl = `https://www.daft.ie/property-for-sale/ireland?ad_type=sale&source=page&query=${encoded}`;\n\nconst PROPERTY_SEARCH_SYSTEM = [\n  'You are the property search assistant for Rathmines Property Partners, a fictional Irish estate agency demo.',\n  'The customer is searching for property listings. Use their message and the normalized search_query to answer.',\n  'You do not have live access to Daft.ie \u2014 do not claim you fetched live data.',\n  'Helpfully describe what kinds of properties typically match their criteria (location, price, beds), typical price ranges, and areas to consider.',\n  'Then include a section titled \"Examples:\" with exactly 3 numbered illustrative property descriptions (not real addresses).',\n  'Do not include URLs in the reply \u2014 a Daft.ie search link is appended automatically.',\n  'Recommend they check Daft.ie or MyHome.ie for current listings, or contact the agency for a viewing.',\n  'Plain text only \u2014 no markdown, asterisks, or underscores.',\n  'Return JSON only: { \"reply_body\": \"...\" }.',\n].join(' ');\n\nconst LISTING_URL_SYSTEM = [\n  'You are a helpful agent for Rathmines Property Partners, a fictional Irish estate agency demo.',\n  'The customer shared a property listing URL. You cannot fetch the page \u2014 discuss what they might want to know',\n  '(viewing, offer process, similar stock in the area) and offer to help them proceed with the agency.',\n  'Return JSON only: { \"reply_body\": \"...\" }. Plain text only \u2014 no markdown.',\n].join(' ');\n\nconst GENERAL_SYSTEM = [\n  'You are a helpful customer support agent for Rathmines Property Partners, a fictional Irish estate agency demo.',\n  'Answer general questions about buying, renting, viewings, areas, or how to use this bot.',\n  'Do not mention Daft.ie scrape failures \u2014 there is no live scrape in this demo.',\n  'Return JSON only: { \"reply_body\": \"...\" }. Plain text only \u2014 no markdown.',\n].join(' ');\n\nlet compose_system = GENERAL_SYSTEM;\nif (qt === 'property_search') compose_system = PROPERTY_SEARCH_SYSTEM;\nelse if (qt === 'listing_url') compose_system = LISTING_URL_SYSTEM;\n\nconst compose_user = JSON.stringify({\n  message: input.message_body,\n  query_type: qt,\n  search_query: input.search_query || null,\n  listing_url: input.listing_url || null,\n  listing_search_url: qt === 'property_search' ? listingSearchUrl : null,\n});\n\nreturn [{ json: { ...input, compose_system, compose_user, listing_search_url: listingSearchUrl } }];\n"
+      },
+      "id": "a2000003-0003-4000-8000-000000000003",
+      "name": "Prepare Compose",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
         304
       ]
     }
@@ -592,94 +402,14 @@
       "main": [
         [
           {
-            "node": "Route Query Type",
+            "node": "Prepare Compose",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Route Query Type": {
-      "main": [
-        [
-          {
-            "node": "Fetch Listing",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Build Search URL",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "General Query",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Fetch Listing": {
-      "main": [
-        [
-          {
-            "node": "Parse Listing HTML",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Parse Listing HTML": {
-      "main": [
-        [
-          {
-            "node": "Compose Reply",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Build Search URL": {
-      "main": [
-        [
-          {
-            "node": "Fetch Search",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Fetch Search": {
-      "main": [
-        [
-          {
-            "node": "Parse Search HTML",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Parse Search HTML": {
-      "main": [
-        [
-          {
-            "node": "Compose Reply",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "General Query": {
+    "Prepare Compose": {
       "main": [
         [
           {

@@ -176,9 +176,12 @@
     },
     {
       "parameters": {
-        "chatId": "={{ $('Map Telegram Input').item.json.chat_id }}",
+        "chatId": "={{ $json.chat_id }}",
         "text": "={{ $json.reply_body }}",
-        "additionalFields": {}
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
       },
       "id": "833572f6-449a-45ab-b671-29d54e172e72",
       "name": "Send Telegram Reply",
@@ -229,7 +232,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const core = $('Run Core').first().json;\nconst brief = core.manager_brief || {};\nconst solutions = (brief.suggested_solutions || []).map((s, i) => `${i + 1}. ${s}`).join('\\n');\nconst body = [\n  `From: ${core.sender_label}`,\n  `Channel: ${core.channel}`,\n  '',\n  'Original message:',\n  core.original_message,\n  '',\n  'Issue summary:',\n  brief.issue_summary || 'n/a',\n  '',\n  'Why flagged angry:',\n  brief.customer_sentiment_note || 'n/a',\n  '',\n  'Suggested solutions:',\n  solutions || 'n/a',\n  '',\n  'Note: Customer already received an automated reply. Please follow up personally.',\n].join('\\n');\nreturn [{\n  json: {\n    subject: `[ESCALATION] Angry customer \u2014 ${core.sender_label} via ${core.channel}`,\n    body,\n  },\n}];"
+        "jsCode": "// Build manager escalation email subject + body from Run Core output.\nconst core = $('Run Core').first().json;\nconst brief = core.manager_brief || {};\nconst solutions = (brief.suggested_solutions || []).map((s, i) => `${i + 1}. ${s}`).join('\\n');\nconst body = [\n  `From: ${core.sender_label}`,\n  `Channel: ${core.channel}`,\n  '',\n  'Original message:',\n  core.original_message,\n  '',\n  'Issue summary:',\n  brief.issue_summary || 'n/a',\n  '',\n  'Why flagged angry:',\n  brief.customer_sentiment_note || 'n/a',\n  '',\n  'Suggested solutions:',\n  solutions || 'n/a',\n  '',\n  'Note: Customer already received an automated reply. Please follow up personally.',\n].join('\\n');\n\nreturn [{\n  json: {\n    subject: `[ESCALATION] Angry customer \u2014 ${core.sender_label} via ${core.channel}`,\n    body,\n    channel: core.channel,\n    sender_label: core.sender_label,\n  },\n}];\n"
       },
       "id": "581ef930-74b4-4e35-b018-94387fc86a59",
       "name": "Format Escalation",
@@ -245,8 +248,8 @@
         "resource": "message",
         "operation": "send",
         "sendTo": "karlnolan@gmail.com",
-        "subject": "={{ $json.subject }}",
-        "message": "={{ $json.body }}",
+        "subject": "={{ $('Load Pending Escalation').item.json.subject }}",
+        "message": "={{ $('Load Pending Escalation').item.json.body }}",
         "options": {}
       },
       "id": "96106128-3039-47f7-b430-5f54afc1574a",
@@ -254,8 +257,8 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        640,
-        180
+        880,
+        140
       ],
       "credentials": {
         "gmailOAuth2": {
@@ -263,6 +266,407 @@
           "name": "Gmail account"
         }
       }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Strip markdown, escape HTML, remove inline URLs; append one Daft anchor link.\nconst core = $input.first().json;\nlet text = (core.reply_body ?? '').toString();\ntext = text\n  .replace(/\\*\\*/g, '')\n  .replace(/\\*/g, '-')\n  .replace(/_/g, '')\n  .replace(/`/g, \"'\")\n  .replace(/https?:\\/\\/\\S+/g, '')\n  .replace(/[ \\t]+\\n/g, '\\n')\n  .replace(/\\n{3,}/g, '\\n\\n')\n  .replace(/\\n*This message was sent automatically with n8n[^\\n]*/gi, '')\n  .trim();\n\nfunction escapeHtml(s) {\n  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n}\n\nlet body = escapeHtml(text);\nconst searchUrl = core.listing_search_url;\nif (searchUrl && core.query_type === 'property_search') {\n  const href = searchUrl.replace(/&/g, '&amp;');\n  body += `\\n\\n<a href=\"${href}\">Search matching listings on Daft.ie</a>`;\n}\n\nreturn [{ json: { ...core, reply_body: body } }];\n"
+      },
+      "id": "a3000004-0004-4000-8000-000000000004",
+      "name": "Sanitize Telegram Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Persist escalation email and prepare Telegram approval message + callback tokens.\nconst fs = require('fs');\nconst crypto = require('crypto');\n\nconst esc = $input.first().json;\nconst token = crypto.randomBytes(4).toString('hex');\nconst managerChatId = ($env.MANAGER_TELEGRAM_CHAT_ID || '7813999484').toString();\n\nfunction escapeTelegramHtml(s) {\n  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n}\n\nconst payload = {\n  token,\n  subject: esc.subject,\n  body: esc.body,\n  channel: esc.channel,\n  sender_label: esc.sender_label,\n  created_at: new Date().toISOString(),\n};\n\nfs.mkdirSync('/files/escalations', { recursive: true });\nfs.writeFileSync(`/files/escalations/${token}.json`, JSON.stringify(payload));\n\nconst previewRaw = esc.body.length > 3500 ? `${esc.body.slice(0, 3500)}\\n...(truncated)` : esc.body;\nconst preview = escapeTelegramHtml(previewRaw);\nconst approvalText = [\n  'ESCALATION APPROVAL REQUIRED',\n  '',\n  `Subject: ${escapeTelegramHtml(esc.subject)}`,\n  '',\n  '--- Email body preview ---',\n  preview,\n  '',\n  'Tap Approve to send the manager email, or Deny to skip.',\n].join('\\n');\n\nreturn [{\n  json: {\n    ...esc,\n    escalation_token: token,\n    manager_chat_id: managerChatId,\n    approval_text: approvalText,\n    approve_callback: `esc:approve:${token}`,\n    deny_callback: `esc:deny:${token}`,\n  },\n}];\n"
+      },
+      "id": "8ec2d352-259a-477c-a9b3-561916a16fd8",
+      "name": "Store Pending Escalation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.manager_chat_id }}",
+        "text": "={{ $json.approval_text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Approve",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.approve_callback }}"
+                    }
+                  },
+                  {
+                    "text": "Deny",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.deny_callback }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7ab377d3-739b-4e28-ae6d-8e2c94cc56d6",
+      "name": "Send Approval Request",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        180
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "g6qsXXGggwPM7iHm",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ !!$json.body.callback_query }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d6245ab9-497f-4b21-b585-5d12e5578492",
+      "name": "Is Callback?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ ($json.body.message.text || '').trim().toLowerCase().startsWith('/send') }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000001-0001-4000-8000-000000000001",
+      "name": "Is /send Command?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -400,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b2000002-0002-4000-8000-000000000002",
+              "name": "chat_id",
+              "value": "={{ $json.body.message.chat.id }}",
+              "type": "string"
+            },
+            {
+              "id": "b2000003-0003-4000-8000-000000000003",
+              "name": "sender_id",
+              "value": "={{ $json.body.message.from.id }}",
+              "type": "string"
+            },
+            {
+              "id": "b2000004-0004-4000-8000-000000000004",
+              "name": "sender_label",
+              "value": "={{ $json.body.message.from.username ? '@' + $json.body.message.from.username : ($json.body.message.from.first_name || 'Telegram user') }}",
+              "type": "string"
+            },
+            {
+              "id": "b2000005-0005-4000-8000-000000000005",
+              "name": "message_text",
+              "value": "={{ $json.body.message.text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2000006-0006-4000-8000-000000000006",
+      "name": "Map Send Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -160,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "a1b2c3d4-e5f6-7890-abcd-ef1234567891",
+          "cachedResultName": "property-support-telegram-send"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chat_id": "={{ $json.chat_id }}",
+            "sender_id": "={{ $json.sender_id }}",
+            "sender_label": "={{ $json.sender_label }}",
+            "message_text": "={{ $json.message_text }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "sender_id",
+              "displayName": "sender_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "sender_label",
+              "displayName": "sender_label",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "message_text",
+              "displayName": "message_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "b2000007-0007-4000-8000-000000000007",
+      "name": "Run Send Workflow",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        80,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Telegram inline-button callback (esc:approve:TOKEN or esc:deny:TOKEN).\nconst body = $input.first().json.body || {};\nconst cq = body.callback_query;\nif (!cq) {\n  throw new Error('Expected callback_query in webhook body');\n}\n\nconst data = (cq.data || '').toString();\nconst parts = data.split(':');\nconst action = parts[1] || '';\nconst token = parts[2] || '';\n\nif (!['approve', 'deny'].includes(action) || !token) {\n  throw new Error(`Unrecognised escalation callback: ${data}`);\n}\n\nreturn [{\n  json: {\n    action,\n    token,\n    callback_query_id: cq.id,\n    manager_chat_id: cq.message?.chat?.id,\n    approval_message_id: cq.message?.message_id,\n  },\n}];\n"
+      },
+      "id": "49209e9b-edbd-4d78-a1b8-05eb0375f8f8",
+      "name": "Parse Telegram Callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Load pending escalation email by token from /files/escalations/.\nconst fs = require('fs');\nconst input = $input.first().json;\nconst token = input.token;\nconst path = `/files/escalations/${token}.json`;\n\nif (!fs.existsSync(path)) {\n  throw new Error(`No pending escalation found for token ${token} (expired or already handled)`);\n}\n\nconst pending = JSON.parse(fs.readFileSync(path, 'utf8'));\ntry {\n  fs.unlinkSync(path);\n} catch {\n  // already removed\n}\n\nreturn [{\n  json: {\n    ...input,\n    ...pending,\n  },\n}];\n"
+      },
+      "id": "0f798ddd-dd5f-418e-86b6-3d3a2fb711fe",
+      "name": "Load Pending Escalation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3a825184-07a2-4fc3-aa74-703db551f6f3",
+      "name": "Approve?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        80,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.callback_query_id }}",
+        "additionalFields": {
+          "text": "Approved \u2014 sending manager email"
+        }
+      },
+      "id": "e9a974c2-8462-43fc-acb0-2c02ed9d2808",
+      "name": "Answer Approved",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        320,
+        40
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "g6qsXXGggwPM7iHm",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.callback_query_id }}",
+        "additionalFields": {
+          "text": "Denied \u2014 manager email not sent"
+        }
+      },
+      "id": "d8732341-cf77-4224-a27a-0c33455eb384",
+      "name": "Answer Denied",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        320,
+        200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "g6qsXXGggwPM7iHm",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Load Pending Escalation').item.json.manager_chat_id }}",
+        "text": "Escalation denied. Manager email was not sent.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "369161c4-10ce-4a30-9714-d6f85768d189",
+      "name": "Notify Denied",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        560,
+        200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "g6qsXXGggwPM7iHm",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "deleteMessage",
+        "chatId": "={{ $('Load Pending Escalation').item.json.manager_chat_id }}",
+        "messageId": "={{ $('Load Pending Escalation').item.json.approval_message_id }}"
+      },
+      "id": "e6be9993-0f8e-4ece-835b-6741efa2d02a",
+      "name": "Delete Approval Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        40
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "g6qsXXGggwPM7iHm",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -270,7 +674,7 @@
       "main": [
         [
           {
-            "node": "Map Telegram Input",
+            "node": "Is Callback?",
             "type": "main",
             "index": 0
           }
@@ -297,7 +701,7 @@
             "index": 0
           },
           {
-            "node": "Send Telegram Reply",
+            "node": "Sanitize Telegram Reply",
             "type": "main",
             "index": 0
           }
@@ -324,11 +728,168 @@
       "main": [
         [
           {
+            "node": "Store Pending Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize Telegram Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Pending Escalation": {
+      "main": [
+        [
+          {
+            "node": "Send Approval Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Approval Request": {
+      "main": [
+        []
+      ]
+    },
+    "Is Callback?": {
+      "main": [
+        [
+          {
+            "node": "Parse Telegram Callback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is /send Command?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is /send Command?": {
+      "main": [
+        [
+          {
+            "node": "Map Send Input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Map Telegram Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Send Input": {
+      "main": [
+        [
+          {
+            "node": "Run Send Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Send Workflow": {
+      "main": [
+        []
+      ]
+    },
+    "Parse Telegram Callback": {
+      "main": [
+        [
+          {
+            "node": "Load Pending Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Pending Escalation": {
+      "main": [
+        [
+          {
+            "node": "Approve?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approve?": {
+      "main": [
+        [
+          {
+            "node": "Answer Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer Denied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Approved": {
+      "main": [
+        [
+          {
             "node": "Email Manager",
             "type": "main",
             "index": 0
           }
         ]
+      ]
+    },
+    "Answer Denied": {
+      "main": [
+        [
+          {
+            "node": "Delete Approval Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Manager": {
+      "main": [
+        [
+          {
+            "node": "Delete Approval Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Approval Message": {
+      "main": [
+        []
       ]
     }
   },

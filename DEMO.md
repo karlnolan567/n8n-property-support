@@ -4,7 +4,7 @@ Use this copy on **ai-development.ie** and when walking prospects through the de
 
 ## Elevator pitch
 
-> This is a self-hosted n8n workflow that acts as a smart property support agent. Customers contact us by **email** or **Telegram**. The workflow classifies sentiment, looks up live Daft.ie listings, drafts or sends a reply, and escalates angry contacts to a manager with an AI-generated summary and suggested solutions — all with human-in-the-loop on email.
+> This is a self-hosted n8n workflow that acts as a smart property support agent. Customers contact us by **email** or **Telegram**. The workflow classifies intent and sentiment, answers property search questions with AI, drafts or sends a reply, and escalates angry contacts to a manager with an AI-generated summary and suggested solutions — with **Telegram approve/deny** before any escalation email is sent.
 
 ## Try it live
 
@@ -15,20 +15,23 @@ Use this copy on **ai-development.ie** and when walking prospects through the de
 3. Check the **Drafts** folder on that Gmail account — a reply is waiting for human review before send
 
 **Angry test:**  
-Subject: *"TERRIBLE SERVICE"* — body complaining about a missed viewing plus a property question. You should get a draft reply **and** an escalation email at `karlnolan@gmail.com` with issue summary + 3 suggested solutions.
+Subject: *"TERRIBLE SERVICE"* — body complaining about a missed viewing plus a property question. You should get a draft reply **and** a Telegram approval request (see below) before any manager email is sent.
 
 ### Telegram channel
 
 1. Open the demo bot: **@n8n_karl_local_bot**
 2. Send a message (e.g. a property search or an angry test message)
-3. Replies are **instant** (no draft). Angry messages trigger manager escalation email.
+3. Replies are **instant** (no draft). Angry messages trigger a **Telegram approval request** to the manager with the full escalation email preview and **Approve / Deny** buttons — the manager email is only sent if you tap Approve.
+
+**`/send` test:**  
+Send `/send Hello from Telegram` — the bot queues an approval email in `karlnolancompany@gmail.com`. Reply **APPROVE** or **DENY** from that inbox; on approve the message is sent to `karlnolan@gmail.com` and you get a Telegram confirmation.
 
 If Telegram stops responding after a deploy, run on the VPS: `bash /opt/n8n/scripts/fix-telegram-webhook.sh`
 
 ## Disclaimer (show on portfolio page)
 
 - **Rathmines Property Partners** is a fictional agency for demonstration purposes.
-- Property data is fetched live from Daft.ie for illustration. **Daft often blocks automated HTTP requests** (403 / “Service Unavailable”) — this is not an n8n credential problem. The workflow continues and the reply explains that live data could not be fetched.
+- Property search answers are **AI-generated** (Gemini via OpenRouter), not live portal listings. Illustrative examples may be shown; verify on Daft.ie or MyHome.ie before acting.
 - Email replies are **drafts only** — a human always reviews before sending.
 - Automated replies are powered by OpenRouter; verify facts before acting on them.
 
@@ -41,7 +44,7 @@ Self-hosted workflow automation showcasing:
 
 - **Multi-channel intake** — Gmail + Telegram
 - **Sentiment triage** — angry customers escalated with AI summary + suggested solutions
-- **Live property lookup** — Daft.ie listing URLs and natural-language search
+- **AI property search** — natural-language location/price questions answered by LLM with Irish market context
 - **Human-in-the-loop** — email drafts, not auto-send
 
 **Email demo:** karlnolancompany@gmail.com (draft reply in inbox)  
@@ -52,12 +55,14 @@ Built with n8n, OpenRouter, Docker, and Cloudflare Tunnel on a Hetzner VPS.
 
 ## Test checklist
 
-- [ ] Normal property URL question (email) → draft with listing details
-- [ ] Property search question (Telegram) → instant reply with top results
+- [ ] Normal property URL question (email) → draft with helpful reply
+- [ ] Property search question (Telegram) → instant reply with helpful guidance
 - [ ] General question → polite general answer
-- [ ] Angry email → draft + manager email with summary and 3 solutions
-- [ ] Angry Telegram → instant reply + manager email
-- [ ] Scrape failure → graceful message (use invalid URL)
+- [ ] Angry email → draft + Telegram approval request (Approve sends manager email; Deny skips)
+- [ ] Angry Telegram → instant reply + Telegram approval request
+- [ ] Tap **Deny** on approval → no manager email; approval message removed from Telegram
+- [ ] Tap **Approve** on approval → manager email at karlnolan@gmail.com
+- [ ] `/send Hello from Telegram` → Gmail approval in karlnolancompany@gmail.com; reply APPROVE → email delivered to karlnolan@gmail.com; reply DENY → Telegram notified, no email sent
 
 ## Fictional persona
 

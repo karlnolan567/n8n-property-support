@@ -1,0 +1,455 @@
+{
+  "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567891",
+  "name": "property-support-telegram-send",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "chat_id",
+              "type": "string"
+            },
+            {
+              "name": "sender_id",
+              "type": "string"
+            },
+            {
+              "name": "sender_label",
+              "type": "string"
+            },
+            {
+              "name": "message_text",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "f1000001-0001-4000-8000-000000000001",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -800,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse /send <message> from Telegram execute-workflow input.\nconst input = $input.first().json;\nconst raw = (input.message_text || '').toString().trim();\nconst match = raw.match(/^\\/send(?:@\\w+)?\\s*([\\s\\S]*)$/i);\n\nif (!match) {\n  throw new Error(`Expected /send command, got: ${raw.slice(0, 80)}`);\n}\n\nconst outboundBody = (match[1] || '').trim();\nif (!outboundBody) {\n  return [{\n    json: {\n      ...input,\n      error: 'empty',\n      ack_text: 'Usage: /send <message>\\n\\nExample: /send Hello from the bot',\n    },\n  }];\n}\n\nconst senderLabel = input.sender_label || 'Telegram user';\nconst subject = `Telegram /send from ${senderLabel}`;\n\nreturn [{\n  json: {\n    ...input,\n    outbound_subject: subject,\n    outbound_body: outboundBody,\n    ack_text: 'Approval request sent to karlnolancompany@gmail.com. Reply APPROVE or DENY to that email before anything is sent to karlnolan@gmail.com.',\n  },\n}];\n"
+      },
+      "id": "f1000002-0002-4000-8000-000000000002",
+      "name": "Parse Send Command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "empty",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f1000003-0003-4000-8000-000000000003",
+      "name": "Empty /send?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Persist outbound email and build Gmail approval request in the support inbox.\nconst fs = require('fs');\nconst crypto = require('crypto');\n\nconst item = $input.first().json;\nif (item.error === 'empty') {\n  return [{ json: item }];\n}\n\nconst token = crypto.randomBytes(4).toString('hex');\nconst supportEmail = ($env.SUPPORT_EMAIL || 'karlnolancompany@gmail.com').toString();\nconst recipientEmail = ($env.MANAGER_EMAIL || 'karlnolan@gmail.com').toString();\n\nconst payload = {\n  token,\n  outbound_subject: item.outbound_subject,\n  outbound_body: item.outbound_body,\n  chat_id: item.chat_id,\n  sender_id: item.sender_id,\n  sender_label: item.sender_label,\n  created_at: new Date().toISOString(),\n};\n\nfs.mkdirSync('/files/sends', { recursive: true });\nfs.writeFileSync(`/files/sends/${token}.json`, JSON.stringify(payload));\n\nconst approvalSubject = `[SEND APPROVAL] Ref: ${token}`;\nconst approvalBody = [\n  'A Telegram /send command is waiting for your approval.',\n  '',\n  `From: ${item.sender_label} (${item.sender_id})`,\n  `Will send to: ${recipientEmail}`,\n  '',\n  '--- Message preview ---',\n  item.outbound_body,\n  '',\n  '---',\n  'Reply to this email with APPROVE to send, or DENY to cancel.',\n  `Reference: ${token}`,\n].join('\\n');\n\nreturn [{\n  json: {\n    ...item,\n    token,\n    approval_email: supportEmail,\n    recipient_email: recipientEmail,\n    approval_subject: approvalSubject,\n    approval_body: approvalBody,\n  },\n}];\n"
+      },
+      "id": "f1000004-0004-4000-8000-000000000004",
+      "name": "Store Pending Send",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.approval_email }}",
+        "subject": "={{ $json.approval_subject }}",
+        "message": "={{ $json.approval_body }}",
+        "options": {}
+      },
+      "id": "f1000005-0005-4000-8000-000000000005",
+      "name": "Send Gmail Approval",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        160,
+        120
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "emRLoLSv4Dfeqn4J",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Send Command').item.json.chat_id }}",
+        "text": "={{ $('Parse Send Command').item.json.ack_text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f1000006-0006-4000-8000-000000000006",
+      "name": "Ack Send Queued",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "g6qsXXGggwPM7iHm",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "q": "to:karlnolancompany@gmail.com subject:\"SEND APPROVAL\""
+        }
+      },
+      "id": "f1000007-0007-4000-8000-000000000007",
+      "name": "Gmail Approval Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -800,
+        520
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "emRLoLSv4Dfeqn4J",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse approval reply in karlnolancompany@gmail.com inbox.\nconst email = $input.first().json;\nconst subject = (email.subject || '').toString();\nconst body = (email.text || email.snippet || '').toString();\nconst combined = `${subject}\\n${body}`;\n\nconst tokenMatch = combined.match(/Ref:\\s*([a-f0-9]{8})/i) || combined.match(/\\b([a-f0-9]{8})\\b/);\nconst token = tokenMatch ? tokenMatch[1] : '';\n\nif (!token) {\n  return [];\n}\n\n// Ignore the initial approval request (not a human reply).\nif (/waiting for your approval/i.test(body)) {\n  return [];\n}\n\nconst firstLine = body.trim().split(/\\r?\\n/).find((line) => line.trim())?.trim().toUpperCase() || '';\nlet action = '';\nif (firstLine === 'APPROVE' || firstLine.startsWith('APPROVE ')) action = 'approve';\nelse if (firstLine === 'DENY' || firstLine.startsWith('DENY ')) action = 'deny';\n\nif (!action) {\n  return [];\n}\n\nreturn [{\n  json: {\n    action,\n    token,\n    gmail_message_id: email.id,\n  },\n}];\n"
+      },
+      "id": "f1000008-0008-4000-8000-000000000008",
+      "name": "Parse Gmail Approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Load pending /send email by token from /files/sends/.\nconst fs = require('fs');\nconst input = $input.first().json;\nconst token = input.token;\nconst path = `/files/sends/${token}.json`;\n\nif (!fs.existsSync(path)) {\n  return [];\n}\n\nconst pending = JSON.parse(fs.readFileSync(path, 'utf8'));\ntry {\n  fs.unlinkSync(path);\n} catch {\n  // already removed\n}\n\nreturn [{\n  json: {\n    ...input,\n    ...pending,\n  },\n}];\n"
+      },
+      "id": "f1000009-0009-4000-8000-000000000009",
+      "name": "Load Pending Send",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -320,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f1000010-0010-4000-8000-0000000010",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -80,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "karlnolan@gmail.com",
+        "subject": "={{ $json.outbound_subject }}",
+        "message": "={{ $json.outbound_body }}",
+        "options": {}
+      },
+      "id": "f1000011-0011-4000-8000-0000000011",
+      "name": "Send Approved Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        160,
+        440
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "emRLoLSv4Dfeqn4J",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Load Pending Send').item.json.chat_id }}",
+        "text": "Approved \u2014 your /send message was emailed to karlnolan@gmail.com.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f1000012-0012-4000-8000-0000000012",
+      "name": "Notify Send Approved",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        440
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "g6qsXXGggwPM7iHm",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Load Pending Send').item.json.chat_id }}",
+        "text": "Denied \u2014 your /send message was not sent.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f1000013-0013-4000-8000-0000000013",
+      "name": "Notify Send Denied",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        600
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "g6qsXXGggwPM7iHm",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Parse Send Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Send Command": {
+      "main": [
+        [
+          {
+            "node": "Empty /send?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Empty /send?": {
+      "main": [
+        [
+          {
+            "node": "Ack Send Queued",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Store Pending Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Pending Send": {
+      "main": [
+        [
+          {
+            "node": "Send Gmail Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Gmail Approval": {
+      "main": [
+        [
+          {
+            "node": "Ack Send Queued",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ack Send Queued": {
+      "main": [
+        []
+      ]
+    },
+    "Gmail Approval Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse Gmail Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gmail Approval": {
+      "main": [
+        [
+          {
+            "node": "Load Pending Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Pending Send": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Send Approved Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Send Denied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Approved Email": {
+      "main": [
+        [
+          {
+            "node": "Notify Send Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Send Approved": {
+      "main": [
+        []
+      ]
+    },
+    "Notify Send Denied": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "versionId": "c2000001-0001-4000-8000-000000000001",
+  "tags": [
+    {
+      "name": "property-support"
+    }
+  ]
+}

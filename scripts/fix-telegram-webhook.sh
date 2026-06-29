@@ -4,6 +4,7 @@ set -euo pipefail
 
 REMOTE_DIR="${REMOTE_DIR:-/opt/n8n}"
 TELEGRAM_WF_ID="3bcb7231-98a2-4e80-b1bd-333e7b355eda"
+SEND_WF_ID="a1b2c3d4-e5f6-7890-abcd-ef1234567891"
 CORE_WF_ID="c22d57b4-ad44-4e56-af0f-c644e2860a28"
 DB="/var/lib/docker/volumes/n8n_n8n_data/_data/database.sqlite"
 
@@ -17,13 +18,16 @@ python3 scripts/sync_subworkflow_inputs.py
 python3 scripts/apply_snippets.py
 python3 scripts/link_credentials.py
 docker compose exec -T n8n n8n import:workflow --input="/import/property-support-telegram.json"
+docker compose exec -T n8n n8n import:workflow --input="/import/property-support-telegram-send.json"
+docker compose exec -T n8n n8n import:workflow --input="/import/property-support-gmail.json"
 docker compose exec -T n8n n8n import:workflow --input="/import/property-support-core.json"
 
-echo "==> Publish core + telegram (n8n 2.x requires publish for sub-workflows and webhooks)"
+echo "==> Publish core + telegram + send (n8n 2.x requires publish for sub-workflows and webhooks)"
 docker compose exec -T n8n n8n publish:workflow --id="${CORE_WF_ID}"
 docker compose exec -T n8n n8n publish:workflow --id="${TELEGRAM_WF_ID}"
+docker compose exec -T n8n n8n publish:workflow --id="${SEND_WF_ID}"
 
-echo "==> Activate telegram only; clear stale webhook registrations"
+echo "==> Activate telegram + send; clear stale webhook registrations"
 docker compose stop n8n
 python3 - <<PY
 import sqlite3
@@ -37,7 +41,7 @@ now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
 cur.execute("DELETE FROM webhook_entity")
 cur.execute("UPDATE workflow_entity SET active=0")
 
-for wid in ("${CORE_WF_ID}", "${TELEGRAM_WF_ID}"):
+for wid in ("${CORE_WF_ID}", "${TELEGRAM_WF_ID}", "${SEND_WF_ID}"):
     vid = cur.execute("SELECT versionId FROM workflow_entity WHERE id=?", (wid,)).fetchone()[0]
     cur.execute("DELETE FROM workflow_published_version WHERE workflowId=?", (wid,))
     cur.execute(
@@ -46,9 +50,9 @@ for wid in ("${CORE_WF_ID}", "${TELEGRAM_WF_ID}"):
     )
     cur.execute("UPDATE workflow_entity SET activeVersionId=? WHERE id=?", (vid, wid))
 
-cur.execute("UPDATE workflow_entity SET active=1 WHERE id='${TELEGRAM_WF_ID}'")
+cur.execute("UPDATE workflow_entity SET active=1 WHERE id IN ('${TELEGRAM_WF_ID}', '${SEND_WF_ID}')")
 conn.commit()
-print("telegram active, core published-but-inactive")
+print("telegram + send active, core published-but-inactive")
 PY
 
 docker compose up -d n8n
@@ -68,7 +72,7 @@ TOKEN=$(docker compose exec -T n8n n8n export:credentials --all --decrypted 2>/d
 curl -s "https://api.telegram.org/bot${TOKEN}/deleteWebhook?drop_pending_updates=true" | python3 -m json.tool
 curl -s -G "https://api.telegram.org/bot${TOKEN}/setWebhook" \
   --data-urlencode "url=${WEBHOOK_URL}" \
-  --data-urlencode "allowed_updates=[\"message\"]" \
+  --data-urlencode "allowed_updates=[\"message\",\"callback_query\"]" \
   --data-urlencode "drop_pending_updates=true" | python3 -m json.tool
 
 echo ""

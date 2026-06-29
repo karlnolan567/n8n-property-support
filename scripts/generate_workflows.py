@@ -640,7 +640,7 @@ def build_telegram() -> dict:
 
     reply = {
         "parameters": {
-            "chatId": "={{ $('Map Telegram Input').item.json.chat_id }}",
+            "chatId": "={{ $json.chat_id }}",
             "text": "={{ $json.reply_body }}",
             "additionalFields": {},
         },

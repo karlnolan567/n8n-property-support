@@ -1,6 +1,6 @@
 # n8n Smart Property Support Demo
 
-Portfolio demo: fictional Irish estate agency (**Rathmines Property Partners**) with Gmail draft replies, Telegram instant replies, live Daft.ie scraping, and angry-customer escalation to `karlnolan@gmail.com`.
+Portfolio demo: fictional Irish estate agency (**Rathmines Property Partners**) with Gmail draft replies, Telegram instant replies, AI property search assistance, and angry-customer escalation to `karlnolan@gmail.com` — gated by a Telegram **Approve / Deny** prompt before any manager email is sent.
 
 ## Stack
 
@@ -36,9 +36,10 @@ Open `https://<N8N_PUBLIC_HOST>`, log in with basic auth, complete [CREDENTIALS.
 
 | File | Purpose |
 |------|---------|
-| `workflows/property-support-core.json` | Sub-workflow: classify → Daft scrape → compose reply → manager brief |
-| `workflows/property-support-gmail.json` | Gmail trigger → draft reply → angry escalation |
-| `workflows/property-support-telegram.json` | Telegram trigger → instant reply → angry escalation |
+| `workflows/property-support-core.json` | Sub-workflow: classify → LLM property reply → manager brief |
+| `workflows/property-support-gmail.json` | Gmail trigger → draft reply → angry escalation approval |
+| `workflows/property-support-telegram.json` | Telegram trigger → instant reply → angry escalation approval |
+| `workflows/property-support-telegram-send.json` | `/send` command → Gmail approval in support inbox → email to manager |
 
 Regenerate workflow JSON after editing snippets:
 
@@ -58,13 +59,56 @@ python3 scripts/generate_workflows.py
 
 ## Architecture
 
+```mermaid
+flowchart TB
+  subgraph channels["Inbound channels"]
+    TG["Telegram Webhook"]
+    GM["Gmail Trigger"]
+  end
+
+  subgraph telegram["property-support-telegram"]
+    T1["Telegram Inbound"] --> T2["Map Input"] --> T3["Run Core"]
+    T3 --> T4["Sanitize Reply"] --> T5["Send Telegram Reply"]
+    T3 --> T6{"Angry?"}
+    T6 -->|yes| T7["Format Escalation"] --> T7a["Store Pending"] --> T7b["Telegram Approve/Deny"]
+    T7b -->|approve| T8["Email Manager"]
+  end
+
+  subgraph gmail["property-support-gmail"]
+    G1["Gmail Trigger"] --> G2["Map Input"] --> G3["Run Core"]
+    G3 --> G4["Create Draft"]
+    G3 --> G5{"Angry?"}
+    G5 -->|yes| G6["Format Escalation"] --> G6a["Store Pending"] --> G6b["Telegram Approve/Deny"]
+    G6b -->|approve| G7["Email Manager"]
+  end
+
+  subgraph core["property-support-core"]
+    C1["Validate"] --> C2["Set Input"] --> C3["Classify"] --> C4["Parse Classify"]
+    C4 --> C5["Prepare Compose"] --> C6["Compose Reply"] --> C7["Parse Reply"]
+    C7 --> C8{"Is Angry?"}
+    C8 -->|yes| C9["Manager Brief"] --> C10["Final Output"]
+    C8 -->|no| C11["No Escalation"] --> C10
+  end
+
+  TG --> T1
+  GM --> G1
+  T3 -.-> core
+  G3 -.-> core
+  T5 --> TG
+  G4 --> GM
+  T8 & G7 --> MGR["karlnolan@gmail.com"]
+  C3 & C6 & C9 -.-> OR["OpenRouter / Gemini"]
+```
+
+Full editable source: [diagrams/property-support-flow.mmd](diagrams/property-support-flow.mmd)
+
 ```
 Gmail (karlnolancompany@gmail.com)  ──┐
-                                      ├──► property-support-core ──► OpenRouter + Daft scrape
+                                      ├──► property-support-core ──► OpenRouter (classify + reply)
 Telegram bot                         ──┘         │
                                                   ├─► Gmail draft (email)
                                                   ├─► Telegram reply
-                                                  └─► Manager email if angry (karlnolan@gmail.com)
+                                                  └─► Telegram approve/deny → manager email if approved (karlnolan@gmail.com)
 ```
 
 ## Cloudflare Tunnel phases

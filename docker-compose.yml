@@ -19,6 +19,10 @@ services:
       - N8N_TRUST_PROXY_HEADER=true
       - N8N_PROXY_HOPS=1
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - MANAGER_TELEGRAM_CHAT_ID=${MANAGER_TELEGRAM_CHAT_ID:-7813999484}
+      - MANAGER_EMAIL=${MANAGER_EMAIL:-karlnolan@gmail.com}
+      - SUPPORT_EMAIL=${SUPPORT_EMAIL:-karlnolancompany@gmail.com}
+      - NODE_FUNCTION_ALLOW_BUILTIN=fs,crypto
     volumes:
       - n8n_data:/home/node/.n8n
       - ./local-files:/files

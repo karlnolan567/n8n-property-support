@@ -244,7 +244,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const core = $('Run Core').first().json;\nconst brief = core.manager_brief || {};\nconst solutions = (brief.suggested_solutions || []).map((s, i) => `${i + 1}. ${s}`).join('\\n');\nconst body = [\n  `From: ${core.sender_label}`,\n  `Channel: ${core.channel}`,\n  '',\n  'Original message:',\n  core.original_message,\n  '',\n  'Issue summary:',\n  brief.issue_summary || 'n/a',\n  '',\n  'Why flagged angry:',\n  brief.customer_sentiment_note || 'n/a',\n  '',\n  'Suggested solutions:',\n  solutions || 'n/a',\n  '',\n  'Note: Customer already received an automated reply. Please follow up personally.',\n].join('\\n');\nreturn [{\n  json: {\n    subject: `[ESCALATION] Angry customer \u2014 ${core.sender_label} via ${core.channel}`,\n    body,\n  },\n}];"
+        "jsCode": "// Build manager escalation email subject + body from Run Core output.\nconst core = $('Run Core').first().json;\nconst brief = core.manager_brief || {};\nconst solutions = (brief.suggested_solutions || []).map((s, i) => `${i + 1}. ${s}`).join('\\n');\nconst body = [\n  `From: ${core.sender_label}`,\n  `Channel: ${core.channel}`,\n  '',\n  'Original message:',\n  core.original_message,\n  '',\n  'Issue summary:',\n  brief.issue_summary || 'n/a',\n  '',\n  'Why flagged angry:',\n  brief.customer_sentiment_note || 'n/a',\n  '',\n  'Suggested solutions:',\n  solutions || 'n/a',\n  '',\n  'Note: Customer already received an automated reply. Please follow up personally.',\n].join('\\n');\n\nreturn [{\n  json: {\n    subject: `[ESCALATION] Angry customer \u2014 ${core.sender_label} via ${core.channel}`,\n    body,\n    channel: core.channel,\n    sender_label: core.sender_label,\n  },\n}];\n"
       },
       "id": "2841269a-0e17-4bcd-af6f-9220a5448519",
       "name": "Format Escalation",
@@ -269,8 +269,8 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        640,
-        180
+        880,
+        140
       ],
       "credentials": {
         "gmailOAuth2": {
@@ -278,6 +278,66 @@
           "name": "Gmail account"
         }
       }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Persist escalation email and prepare Telegram approval message + callback tokens.\nconst fs = require('fs');\nconst crypto = require('crypto');\n\nconst esc = $input.first().json;\nconst token = crypto.randomBytes(4).toString('hex');\nconst managerChatId = ($env.MANAGER_TELEGRAM_CHAT_ID || '7813999484').toString();\n\nfunction escapeTelegramHtml(s) {\n  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n}\n\nconst payload = {\n  token,\n  subject: esc.subject,\n  body: esc.body,\n  channel: esc.channel,\n  sender_label: esc.sender_label,\n  created_at: new Date().toISOString(),\n};\n\nfs.mkdirSync('/files/escalations', { recursive: true });\nfs.writeFileSync(`/files/escalations/${token}.json`, JSON.stringify(payload));\n\nconst previewRaw = esc.body.length > 3500 ? `${esc.body.slice(0, 3500)}\\n...(truncated)` : esc.body;\nconst preview = escapeTelegramHtml(previewRaw);\nconst approvalText = [\n  'ESCALATION APPROVAL REQUIRED',\n  '',\n  `Subject: ${escapeTelegramHtml(esc.subject)}`,\n  '',\n  '--- Email body preview ---',\n  preview,\n  '',\n  'Tap Approve to send the manager email, or Deny to skip.',\n].join('\\n');\n\nreturn [{\n  json: {\n    ...esc,\n    escalation_token: token,\n    manager_chat_id: managerChatId,\n    approval_text: approvalText,\n    approve_callback: `esc:approve:${token}`,\n    deny_callback: `esc:deny:${token}`,\n  },\n}];\n"
+      },
+      "id": "ea4c2a53-2f73-4510-b97e-fb9bf763b26d",
+      "name": "Store Pending Escalation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.manager_chat_id }}",
+        "text": "={{ $json.approval_text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Approve",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.approve_callback }}"
+                    }
+                  },
+                  {
+                    "text": "Deny",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.deny_callback }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7dd148d0-6883-46db-a63a-93e9421b2109",
+      "name": "Send Approval Request",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        180
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "g6qsXXGggwPM7iHm",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -339,11 +399,27 @@
       "main": [
         [
           {
-            "node": "Email Manager",
+            "node": "Store Pending Escalation",
             "type": "main",
             "index": 0
           }
         ]
+      ]
+    },
+    "Store Pending Escalation": {
+      "main": [
+        [
+          {
+            "node": "Send Approval Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Approval Request": {
+      "main": [
+        []
       ]
     }
   },

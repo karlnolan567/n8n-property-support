@@ -1,0 +1,71 @@
+flowchart TB
+  subgraph channels["Inbound channels"]
+    TG["Telegram Webhook<br/>@n8n_karl_local_bot"]
+    GM["Gmail Trigger<br/>karlnolancompany@gmail.com"]
+  end
+
+  subgraph telegram["property-support-telegram"]
+    T1["Telegram Inbound"]
+    T2["Map Telegram Input"]
+    T3["Run Core"]
+    T4["Sanitize Telegram Reply"]
+    T5["Send Telegram Reply"]
+    T6{"Angry?"}
+    T7["Format Escalation"]
+    T8["Email Manager"]
+  end
+
+  subgraph gmail["property-support-gmail"]
+    G1["Gmail Trigger"]
+    G2["Map Email Input"]
+    G3["Run Core"]
+    G4["Create Draft"]
+    G5{"Angry?"}
+    G6["Format Escalation"]
+    G7["Email Manager"]
+  end
+
+  subgraph core["property-support-core (sub-workflow)"]
+    C1["Validate Input"]
+    C2["Set Input"]
+    C3["Classify Message<br/>Gemini via OpenRouter"]
+    C4["Parse Classify<br/>intent + text-based sentiment"]
+    C5["Prepare Compose<br/>property search prompts"]
+    C6["Compose Reply<br/>Gemini via OpenRouter"]
+    C7["Parse Reply"]
+    C8{"Is Angry?"}
+    C9["Manager Brief<br/>Gemini"]
+    C10["Parse Manager Brief"]
+    C11["No Escalation"]
+    C12["Final Output"]
+  end
+
+  subgraph external["External services"]
+    OR["OpenRouter / Gemini"]
+    MGR["Manager email<br/>karlnolan@gmail.com"]
+    DFT["Daft.ie search links<br/>in reply examples only"]
+  end
+
+  TG --> T1 --> T2 --> T3
+  GM --> G1 --> G2 --> G3
+
+  T3 -.->|executeWorkflow| core
+  G3 -.->|executeWorkflow| core
+
+  C1 --> C2 --> C3 --> C4 --> C5 --> C6 --> C7 --> C8
+  C3 & C6 & C9 -.-> OR
+  C5 -.-> DFT
+
+  C8 -->|yes| C9 --> C10 --> C12
+  C8 -->|no| C11 --> C12
+
+  T3 --> T4 --> T5
+  T3 --> T6
+  T6 -->|yes| T7 --> T8 --> MGR
+
+  G3 --> G4
+  G3 --> G5
+  G5 -->|yes| G6 --> G7 --> MGR
+
+  T5 --> TG
+  G4 --> GM

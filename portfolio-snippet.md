@@ -4,7 +4,7 @@ Self-hosted workflow automation showcasing:
 
 - **Multi-channel intake** — Gmail + Telegram
 - **Sentiment triage** — angry customers escalated with AI summary + suggested solutions
-- **Live property lookup** — Daft.ie listing URLs and natural-language search
+- **AI property search** — natural-language location/price questions answered by LLM
 - **Human-in-the-loop** — email drafts, not auto-send
 
 **Email demo:** karlnolancompany@gmail.com (draft reply in inbox)  
@@ -13,4 +13,4 @@ Self-hosted workflow automation showcasing:
 
 Built with n8n, OpenRouter, Docker, and Cloudflare Tunnel on Hetzner VPS `178.104.254.165`.
 
-*Rathmines Property Partners is a fictional agency for demonstration. Property data is fetched live from Daft.ie; email replies are drafts only.*
+*Rathmines Property Partners is a fictional agency for demonstration. Property answers are AI-generated, not live portal listings; email replies are drafts only.*

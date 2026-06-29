@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 echo "==> Syncing n8n stack to ${VPS_HOST}:${REMOTE_DIR}"
-ssh "${VPS_HOST}" "mkdir -p ${REMOTE_DIR}/local-files ${REMOTE_DIR}/workflows ${REMOTE_DIR}/scripts"
+ssh "${VPS_HOST}" "mkdir -p ${REMOTE_DIR}/local-files/escalations ${REMOTE_DIR}/local-files/sends ${REMOTE_DIR}/workflows ${REMOTE_DIR}/scripts && chown -R 1000:1000 ${REMOTE_DIR}/local-files 2>/dev/null || true"
 
 rsync -avz --exclude '.env' \
   "${ROOT_DIR}/docker-compose.yml" \

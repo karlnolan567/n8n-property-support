@@ -14,10 +14,18 @@ WORKFLOWS = ROOT / "workflows"
 NODE_SNIPPETS = {
     "Validate Input": "validate-input.js",
     "Parse Classify": "parse-classify.js",
-    "Parse Listing HTML": "parse-listing-html.js",
-    "Parse Search HTML": "parse-search-html.js",
+    "Prepare Compose": "prepare-compose.js",
     "Parse Reply": "parse-reply.js",
     "Parse Manager Brief": "parse-manager-brief.js",
+    "Sanitize Telegram Reply": "sanitize-telegram-reply.js",
+    "Format Escalation": "format-escalation.js",
+    "Store Pending Escalation": "store-pending-escalation.js",
+    "Parse Telegram Callback": "parse-telegram-callback.js",
+    "Load Pending Escalation": "load-pending-escalation.js",
+    "Parse Send Command": "parse-send-command.js",
+    "Store Pending Send": "store-pending-send.js",
+    "Parse Gmail Approval": "parse-gmail-send-approval.js",
+    "Load Pending Send": "load-pending-send.js",
 }
 
 
