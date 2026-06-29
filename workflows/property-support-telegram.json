@@ -250,7 +250,9 @@
         "sendTo": "karlnolan@gmail.com",
         "subject": "={{ $('Load Pending Escalation').item.json.subject }}",
         "message": "={{ $('Load Pending Escalation').item.json.body }}",
-        "options": {}
+        "options": {
+          "appendAttribution": false
+        }
       },
       "id": "96106128-3039-47f7-b430-5f54afc1574a",
       "name": "Email Manager",

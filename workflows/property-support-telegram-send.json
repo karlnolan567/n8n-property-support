@@ -82,7 +82,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Persist outbound email and build Gmail approval request in the support inbox.\nconst fs = require('fs');\nconst crypto = require('crypto');\n\nconst item = $input.first().json;\nif (item.error === 'empty') {\n  return [{ json: item }];\n}\n\nconst token = crypto.randomBytes(4).toString('hex');\nconst supportEmail = ($env.SUPPORT_EMAIL || 'karlnolancompany@gmail.com').toString();\nconst recipientEmail = ($env.MANAGER_EMAIL || 'karlnolan@gmail.com').toString();\n\nconst payload = {\n  token,\n  outbound_subject: item.outbound_subject,\n  outbound_body: item.outbound_body,\n  chat_id: item.chat_id,\n  sender_id: item.sender_id,\n  sender_label: item.sender_label,\n  created_at: new Date().toISOString(),\n};\n\nfs.mkdirSync('/files/sends', { recursive: true });\nfs.writeFileSync(`/files/sends/${token}.json`, JSON.stringify(payload));\n\nconst approvalSubject = `[SEND APPROVAL] Ref: ${token}`;\nconst approvalBody = [\n  'A Telegram /send command is waiting for your approval.',\n  '',\n  `From: ${item.sender_label} (${item.sender_id})`,\n  `Will send to: ${recipientEmail}`,\n  '',\n  '--- Message preview ---',\n  item.outbound_body,\n  '',\n  '---',\n  'Reply to this email with APPROVE to send, or DENY to cancel.',\n  `Reference: ${token}`,\n].join('\\n');\n\nreturn [{\n  json: {\n    ...item,\n    token,\n    approval_email: supportEmail,\n    recipient_email: recipientEmail,\n    approval_subject: approvalSubject,\n    approval_body: approvalBody,\n  },\n}];\n"
+        "jsCode": "// Persist outbound email and build Gmail approval request in the support inbox.\nconst fs = require('fs');\nconst crypto = require('crypto');\n\nconst item = $input.first().json;\nif (item.error === 'empty') {\n  return [{ json: item }];\n}\n\nconst token = crypto.randomBytes(4).toString('hex');\nconst supportEmail = ($env.SUPPORT_EMAIL || 'karlnolancompany@gmail.com').toString();\nconst recipientEmail = ($env.MANAGER_EMAIL || 'karlnolan@gmail.com').toString();\n\nconst payload = {\n  token,\n  outbound_subject: item.outbound_subject,\n  outbound_body: item.outbound_body,\n  chat_id: item.chat_id,\n  sender_id: item.sender_id,\n  sender_label: item.sender_label,\n  created_at: new Date().toISOString(),\n};\n\nfs.mkdirSync('/files/sends', { recursive: true });\nfs.writeFileSync(`/files/sends/${token}.json`, JSON.stringify(payload));\n\nconst approvalSubject = `[SEND APPROVAL] Ref: ${token}`;\n\nreturn [{\n  json: {\n    ...item,\n    token,\n    approval_email: supportEmail,\n    recipient_email: recipientEmail,\n    approval_subject: approvalSubject,\n  },\n}];\n"
       },
       "id": "f1000004-0004-4000-8000-000000000004",
       "name": "Store Pending Send",
@@ -99,8 +99,11 @@
         "operation": "send",
         "sendTo": "={{ $json.approval_email }}",
         "subject": "={{ $json.approval_subject }}",
-        "message": "={{ $json.approval_body }}",
-        "options": {}
+        "message": "={{ $json.approval_body_html }}",
+        "options": {
+          "appendAttribution": false
+        },
+        "emailType": "html"
       },
       "id": "f1000005-0005-4000-8000-000000000005",
       "name": "Send Gmail Approval",
@@ -171,7 +174,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Parse approval reply in karlnolancompany@gmail.com inbox.\nconst email = $input.first().json;\nconst subject = (email.subject || '').toString();\nconst body = (email.text || email.snippet || '').toString();\nconst combined = `${subject}\\n${body}`;\n\nconst tokenMatch = combined.match(/Ref:\\s*([a-f0-9]{8})/i) || combined.match(/\\b([a-f0-9]{8})\\b/);\nconst token = tokenMatch ? tokenMatch[1] : '';\n\nif (!token) {\n  return [];\n}\n\n// Ignore the initial approval request (not a human reply).\nif (/waiting for your approval/i.test(body)) {\n  return [];\n}\n\nconst firstLine = body.trim().split(/\\r?\\n/).find((line) => line.trim())?.trim().toUpperCase() || '';\nlet action = '';\nif (firstLine === 'APPROVE' || firstLine.startsWith('APPROVE ')) action = 'approve';\nelse if (firstLine === 'DENY' || firstLine.startsWith('DENY ')) action = 'deny';\n\nif (!action) {\n  return [];\n}\n\nreturn [{\n  json: {\n    action,\n    token,\n    gmail_message_id: email.id,\n  },\n}];\n"
+        "jsCode": "// Parse approval reply in karlnolancompany@gmail.com inbox.\nconst email = $input.first().json;\nconst subject = (email.subject || '').toString();\nconst body = (email.text || email.snippet || '').toString();\nconst combined = `${subject}\\n${body}`;\n\nconst tokenMatch = combined.match(/Ref:\\s*([a-f0-9]{8})/i) || combined.match(/\\b([a-f0-9]{8})\\b/);\nconst token = tokenMatch ? tokenMatch[1] : '';\n\nif (!token) {\n  return [];\n}\n\n// Ignore the initial approval request (not a human reply).\nif (/waiting for your approval/i.test(body) || /Approval required/i.test(body)) {\n  return [];\n}\n\nconst firstLine = body.trim().split(/\\r?\\n/).find((line) => line.trim())?.trim().toUpperCase() || '';\nlet action = '';\nif (firstLine === 'APPROVE' || firstLine.startsWith('APPROVE ')) action = 'approve';\nelse if (firstLine === 'DENY' || firstLine.startsWith('DENY ')) action = 'deny';\n\nif (!action) {\n  return [];\n}\n\nreturn [{\n  json: {\n    source: 'gmail',\n    action,\n    token,\n    gmail_message_id: email.id,\n  },\n}];\n"
       },
       "id": "f1000008-0008-4000-8000-000000000008",
       "name": "Parse Gmail Approval",
@@ -184,7 +187,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Load pending /send email by token from /files/sends/.\nconst fs = require('fs');\nconst input = $input.first().json;\nconst token = input.token;\nconst path = `/files/sends/${token}.json`;\n\nif (!fs.existsSync(path)) {\n  return [];\n}\n\nconst pending = JSON.parse(fs.readFileSync(path, 'utf8'));\ntry {\n  fs.unlinkSync(path);\n} catch {\n  // already removed\n}\n\nreturn [{\n  json: {\n    ...input,\n    ...pending,\n  },\n}];\n"
+        "jsCode": "// Load pending /send email by token from /files/sends/.\nconst fs = require('fs');\nconst input = $input.first().json;\nconst token = input.token;\nconst path = `/files/sends/${token}.json`;\n\nif (!fs.existsSync(path)) {\n  return [{\n    json: {\n      ...input,\n      found: false,\n    },\n  }];\n}\n\nconst pending = JSON.parse(fs.readFileSync(path, 'utf8'));\ntry {\n  fs.unlinkSync(path);\n} catch {\n  // already removed\n}\n\nreturn [{\n  json: {\n    ...input,\n    ...pending,\n    found: true,\n  },\n}];\n"
       },
       "id": "f1000009-0009-4000-8000-000000000009",
       "name": "Load Pending Send",
@@ -233,7 +236,9 @@
         "sendTo": "karlnolan@gmail.com",
         "subject": "={{ $json.outbound_subject }}",
         "message": "={{ $json.outbound_body }}",
-        "options": {}
+        "options": {
+          "appendAttribution": false
+        }
       },
       "id": "f1000011-0011-4000-8000-0000000011",
       "name": "Send Approved Email",
@@ -297,6 +302,300 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build HTML approval email with Approve / Deny buttons for /send.\nfunction escapeHtml(s) {\n  return s\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;');\n}\n\nconst item = $input.first().json;\nconst token = item.token;\nconst webhookBase = ($env.WEBHOOK_URL || ($env.N8N_PUBLIC_HOST ? `https://${$env.N8N_PUBLIC_HOST}` : '')).toString().replace(/\\/$/, '');\nconst baseUrl = webhookBase ? `${webhookBase}/webhook/send-approval` : '';\nconst approveUrl = `${baseUrl}?token=${encodeURIComponent(token)}&action=approve`;\nconst denyUrl = `${baseUrl}?token=${encodeURIComponent(token)}&action=deny`;\n\nconst preview = escapeHtml(item.outbound_body || '');\nconst sender = escapeHtml(item.sender_label || 'Telegram user');\nconst senderId = escapeHtml(String(item.sender_id || ''));\nconst recipient = escapeHtml(item.recipient_email || 'karlnolan@gmail.com');\n\nconst buttonRow = baseUrl\n  ? `<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:28px 0 8px;\">\n  <tr>\n    <td style=\"padding-right:12px;\">\n      <a href=\"${approveUrl}\" style=\"display:inline-block;background:#15803d;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 28px;border-radius:8px;\">Approve</a>\n    </td>\n    <td>\n      <a href=\"${denyUrl}\" style=\"display:inline-block;background:#b91c1c;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 28px;border-radius:8px;\">Deny</a>\n    </td>\n  </tr>\n</table>`\n  : `<p style=\"color:#b45309;\">Webhook URL not configured \u2014 reply to this email with <strong>APPROVE</strong> or <strong>DENY</strong> on the first line.</p>`;\n\nconst approvalBodyHtml = `<!DOCTYPE html>\n<html>\n<body style=\"margin:0;padding:0;background:#f4f6f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2937;\">\n  <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f6f8;padding:32px 16px;\">\n    <tr>\n      <td align=\"center\">\n        <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(15,23,42,0.08);\">\n          <tr>\n            <td style=\"background:#1e3a5f;padding:24px 28px;\">\n              <p style=\"margin:0;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#93c5fd;\">Telegram /send</p>\n              <h1 style=\"margin:8px 0 0;font-size:22px;line-height:1.3;color:#ffffff;\">Approval required</h1>\n            </td>\n          </tr>\n          <tr>\n            <td style=\"padding:28px;\">\n              <p style=\"margin:0 0 20px;font-size:15px;line-height:1.6;\">A <code style=\"background:#f3f4f6;padding:2px 6px;border-radius:4px;\">/send</code> command is waiting for your review before anything is emailed.</p>\n              <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin-bottom:20px;font-size:14px;\">\n                <tr><td style=\"padding:8px 0;color:#6b7280;width:110px;\">From</td><td style=\"padding:8px 0;\"><strong>${sender}</strong> <span style=\"color:#6b7280;\">(${senderId})</span></td></tr>\n                <tr><td style=\"padding:8px 0;color:#6b7280;\">Will send to</td><td style=\"padding:8px 0;\"><strong>${recipient}</strong></td></tr>\n                <tr><td style=\"padding:8px 0;color:#6b7280;\">Reference</td><td style=\"padding:8px 0;font-family:monospace;\">${escapeHtml(token)}</td></tr>\n              </table>\n              <p style=\"margin:0 0 8px;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#6b7280;\">Message preview</p>\n              <div style=\"background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:16px;font-size:15px;line-height:1.6;white-space:pre-wrap;\">${preview}</div>\n              ${buttonRow}\n              <p style=\"margin:16px 0 0;font-size:13px;line-height:1.5;color:#6b7280;\">You can also reply to this email with <strong>APPROVE</strong> or <strong>DENY</strong> on the first line.</p>\n            </td>\n          </tr>\n        </table>\n      </td>\n    </tr>\n  </table>\n</body>\n</html>`;\n\nreturn [{\n  json: {\n    ...item,\n    approval_body_html: approvalBodyHtml,\n  },\n}];\n"
+      },
+      "id": "9fa1d8d9-395b-416a-9596-023a0a108af8",
+      "name": "Format Approval Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        40,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "path": "send-approval",
+        "httpMethod": "GET",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "8fdadddc-a918-4cb3-afe6-605fa022b985",
+      "name": "Send Approval Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -800,
+        760
+      ],
+      "webhookId": "property-support-send-approval"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse GET /webhook/send-approval?token=...&action=approve|deny\nconst q = $input.first().json.query || {};\nconst token = (q.token || '').toString();\nconst action = (q.action || '').toString().toLowerCase();\n\nif (!/^[a-f0-9]{8}$/i.test(token) || !['approve', 'deny'].includes(action)) {\n  return [{\n    json: {\n      source: 'webhook',\n      invalid: true,\n      token,\n      action,\n    },\n  }];\n}\n\nreturn [{\n  json: {\n    source: 'webhook',\n    invalid: false,\n    token,\n    action,\n  },\n}];\n"
+      },
+      "id": "d7096d5a-c66d-40a7-a0d0-95e64c64a008",
+      "name": "Parse Webhook Approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.invalid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2c4a41ed-3cdb-485c-b8ce-6ac783dadcd9",
+      "name": "Invalid Link?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -320,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.found }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ded3f04a-eb03-4f85-b748-edbbd9b946ac",
+      "name": "Pending Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -80,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Load Pending Send').item.json.source }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5af5ac79-3abe-4389-8dd0-a7be16852f1a",
+      "name": "Is Webhook?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        560,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Load Pending Send').item.json.source }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "45d0f821-db0a-4275-b610-6e22d6d57cef",
+      "name": "Is Webhook Deny?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        400,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>Invalid link</title></head>\n<body style=\"margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f4f6f8;display:flex;align-items:center;justify-content:center;min-height:100vh;\">\n  <div style=\"background:#fff;border-radius:12px;padding:40px 48px;max-width:420px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.08);\">\n    <div style=\"width:56px;height:56px;border-radius:50%;background:#d97706;margin:0 auto 20px;line-height:56px;color:#fff;font-size:28px;\">!</div>\n    <h1 style=\"margin:0 0 12px;font-size:22px;color:#1f2937;\">Invalid link</h1>\n    <p style=\"margin:0;color:#6b7280;line-height:1.6;\">This approval link is malformed. Use the buttons in the email or reply APPROVE / DENY.</p>\n  </div>\n</body></html>",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "0139176a-6be2-4f9a-8877-8b3ff11b18d9",
+      "name": "Respond Invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -80,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>Link expired</title></head>\n<body style=\"margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f4f6f8;display:flex;align-items:center;justify-content:center;min-height:100vh;\">\n  <div style=\"background:#fff;border-radius:12px;padding:40px 48px;max-width:420px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.08);\">\n    <div style=\"width:56px;height:56px;border-radius:50%;background:#d97706;margin:0 auto 20px;line-height:56px;color:#fff;font-size:28px;\">!</div>\n    <h1 style=\"margin:0 0 12px;font-size:22px;color:#1f2937;\">Link expired</h1>\n    <p style=\"margin:0;color:#6b7280;line-height:1.6;\">This approval was already handled or has expired.</p>\n  </div>\n</body></html>",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "1fa0a661-764b-4c99-bd52-820195d93fa1",
+      "name": "Respond Expired",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        160,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.source }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e229c9a7-2c5a-4962-ac25-2f1e9f903c27",
+      "name": "Webhook Expired?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        80,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>Approved</title></head>\n<body style=\"margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f4f6f8;display:flex;align-items:center;justify-content:center;min-height:100vh;\">\n  <div style=\"background:#fff;border-radius:12px;padding:40px 48px;max-width:420px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.08);\">\n    <div style=\"width:56px;height:56px;border-radius:50%;background:#15803d;margin:0 auto 20px;line-height:56px;color:#fff;font-size:28px;\">&#10003;</div>\n    <h1 style=\"margin:0 0 12px;font-size:22px;color:#1f2937;\">Approved</h1>\n    <p style=\"margin:0;color:#6b7280;line-height:1.6;\">The message has been sent to karlnolan@gmail.com. You can close this tab.</p>\n  </div>\n</body></html>",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "02f61dbe-7a48-4879-bc93-b60fb4bb1228",
+      "name": "Respond Approved",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>Denied</title></head>\n<body style=\"margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f4f6f8;display:flex;align-items:center;justify-content:center;min-height:100vh;\">\n  <div style=\"background:#fff;border-radius:12px;padding:40px 48px;max-width:420px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.08);\">\n    <div style=\"width:56px;height:56px;border-radius:50%;background:#b91c1c;margin:0 auto 20px;line-height:56px;color:#fff;font-size:28px;\">&#10007;</div>\n    <h1 style=\"margin:0 0 12px;font-size:22px;color:#1f2937;\">Denied</h1>\n    <p style=\"margin:0;color:#6b7280;line-height:1.6;\">The message was not sent. You can close this tab.</p>\n  </div>\n</body></html>",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "faeb408b-ed19-475e-807f-bde1b879433f",
+      "name": "Respond Denied",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        640,
+        680
+      ]
     }
   ],
   "connections": {
@@ -344,7 +643,7 @@
       "main": [
         [
           {
-            "node": "Send Gmail Approval",
+            "node": "Format Approval Email",
             "type": "main",
             "index": 0
           }
@@ -393,7 +692,7 @@
       "main": [
         [
           {
-            "node": "Approved?",
+            "node": "Pending Found?",
             "type": "main",
             "index": 0
           }
@@ -431,10 +730,147 @@
     },
     "Notify Send Approved": {
       "main": [
-        []
+        [
+          {
+            "node": "Is Webhook?",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Notify Send Denied": {
+      "main": [
+        [
+          {
+            "node": "Is Webhook Deny?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Approval Email": {
+      "main": [
+        [
+          {
+            "node": "Send Gmail Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Approval Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Webhook Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Webhook Approval": {
+      "main": [
+        [
+          {
+            "node": "Invalid Link?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invalid Link?": {
+      "main": [
+        [
+          {
+            "node": "Respond Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load Pending Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pending Found?": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Webhook Expired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Expired?": {
+      "main": [
+        [
+          {
+            "node": "Respond Expired",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Is Webhook?": {
+      "main": [
+        [
+          {
+            "node": "Respond Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Is Webhook Deny?": {
+      "main": [
+        [
+          {
+            "node": "Respond Denied",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Respond Approved": {
+      "main": [
+        []
+      ]
+    },
+    "Respond Denied": {
+      "main": [
+        []
+      ]
+    },
+    "Respond Expired": {
+      "main": [
+        []
+      ]
+    },
+    "Respond Invalid": {
       "main": [
         []
       ]

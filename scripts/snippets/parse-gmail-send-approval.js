@@ -12,7 +12,7 @@ if (!token) {
 }
 
 // Ignore the initial approval request (not a human reply).
-if (/waiting for your approval/i.test(body)) {
+if (/waiting for your approval/i.test(body) || /Approval required/i.test(body)) {
   return [];
 }
 
@@ -27,6 +27,7 @@ if (!action) {
 
 return [{
   json: {
+    source: 'gmail',
     action,
     token,
     gmail_message_id: email.id,

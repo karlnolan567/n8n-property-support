@@ -9,6 +9,8 @@ services:
       - N8N_PORT=5678
       - N8N_PROTOCOL=https
       - WEBHOOK_URL=https://${N8N_PUBLIC_HOST}
+      - N8N_PUBLIC_HOST=${N8N_PUBLIC_HOST}
+      - N8N_EMAIL_SETTINGS__APPEND_N8N_ATTRIBUTION=false
       - GENERIC_TIMEZONE=Europe/Dublin
       - TZ=Europe/Dublin
       - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
@@ -20,6 +22,7 @@ services:
       - N8N_PROXY_HOPS=1
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
       - MANAGER_TELEGRAM_CHAT_ID=${MANAGER_TELEGRAM_CHAT_ID:-7813999484}
+      - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID:-}
       - MANAGER_EMAIL=${MANAGER_EMAIL:-karlnolan@gmail.com}
       - SUPPORT_EMAIL=${SUPPORT_EMAIL:-karlnolancompany@gmail.com}
       - NODE_FUNCTION_ALLOW_BUILTIN=fs,crypto

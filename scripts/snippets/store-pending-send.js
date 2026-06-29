@@ -25,19 +25,6 @@ fs.mkdirSync('/files/sends', { recursive: true });
 fs.writeFileSync(`/files/sends/${token}.json`, JSON.stringify(payload));
 
 const approvalSubject = `[SEND APPROVAL] Ref: ${token}`;
-const approvalBody = [
-  'A Telegram /send command is waiting for your approval.',
-  '',
-  `From: ${item.sender_label} (${item.sender_id})`,
-  `Will send to: ${recipientEmail}`,
-  '',
-  '--- Message preview ---',
-  item.outbound_body,
-  '',
-  '---',
-  'Reply to this email with APPROVE to send, or DENY to cancel.',
-  `Reference: ${token}`,
-].join('\n');
 
 return [{
   json: {
@@ -46,6 +33,5 @@ return [{
     approval_email: supportEmail,
     recipient_email: recipientEmail,
     approval_subject: approvalSubject,
-    approval_body: approvalBody,
   },
 }];

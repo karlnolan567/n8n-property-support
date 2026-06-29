@@ -26,6 +26,13 @@ NODE_SNIPPETS = {
     "Store Pending Send": "store-pending-send.js",
     "Parse Gmail Approval": "parse-gmail-send-approval.js",
     "Load Pending Send": "load-pending-send.js",
+    "Format Approval Email": "format-send-approval-email.js",
+    "Parse Webhook Approval": "parse-webhook-send-approval.js",
+    "Normalize WhatsApp Inbound": "normalize-whatsapp-inbound.js",
+    "Parse Message Command": "parse-message-command.js",
+    "Store Pending WhatsApp Send": "store-pending-whatsapp-send.js",
+    "Parse WhatsApp Button": "parse-whatsapp-button.js",
+    "Load Pending WhatsApp Send": "load-pending-whatsapp-send.js",
 }
 
 

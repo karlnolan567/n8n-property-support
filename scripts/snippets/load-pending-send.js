@@ -5,7 +5,12 @@ const token = input.token;
 const path = `/files/sends/${token}.json`;
 
 if (!fs.existsSync(path)) {
-  return [];
+  return [{
+    json: {
+      ...input,
+      found: false,
+    },
+  }];
 }
 
 const pending = JSON.parse(fs.readFileSync(path, 'utf8'));
@@ -19,5 +24,6 @@ return [{
   json: {
     ...input,
     ...pending,
+    found: true,
   },
 }];

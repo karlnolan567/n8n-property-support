@@ -16,6 +16,8 @@ WEBHOOK_URL="https://${HOST}/webhook/telegram-inbound"
 echo "==> Import workflows"
 python3 scripts/sync_subworkflow_inputs.py
 python3 scripts/apply_snippets.py
+python3 scripts/patch-send-approval-email.py
+python3 scripts/patch-gmail-no-attribution.py
 python3 scripts/link_credentials.py
 docker compose exec -T n8n n8n import:workflow --input="/import/property-support-telegram.json"
 docker compose exec -T n8n n8n import:workflow --input="/import/property-support-telegram-send.json"
